@@ -17,4 +17,18 @@ Benchmarks/run.sh > /tmp/markdown.csv
 - `native` 和 `upstream` 使用各自默认配置，`upstreamNoSourcePos` 额外设置官方的 `.disableSourcePosOpts`。两个库生成的语法树和元数据不同。顶层块数量只能做初步检查，不能证明语义一致。结果反映公开 API 的总开销，无法单独衡量底层 C 解析器。
 - `mixed` 重复中英文混排的完整章节，含标题、引用、任务、嵌套列表、表格、代码围栏和行内标记，大小向下取整到完整章节。`spec` 将上游 `test/spec.txt` 作为一整篇文档解析。`one-paragraph` 重复中英文纯文本至约 1 MiB。`late-strong`、`late-link` 和 `late-code` 分别在这段文本末尾追加加粗、链接和行内代码，用于检查解析器是否重复扫描前文。`inline-heavy` 重复行内标记密集的短段落。`math` 仅测 MarkdownSyntax，官方库缺少对应的公式节点。
 
-[基线数据](macos-m4.csv)来自 Apple M4、macOS 27.2.1 arm64、Apple Swift 6.4.2 和 MarkdownSyntax 提交 `90b0d68`。比较改动前后的结果时，请保持机器和电源设置一致。
+[基线数据](macos-m4.csv)来自 Apple M4、macOS 27.2.1 arm64、Apple Swift 6.4.2 和 MarkdownSyntax 提交 `f018535`。比较改动前后的结果时，请保持机器和电源设置一致。
+
+## 解析器专项测试
+
+运行 `Benchmarks/run.sh --focused` 可测量五种约 128 KiB 的合成输入。这里比较 MarkdownSyntax 自身的两个版本。仅前两项在 `.standard` 的基础上额外启用 `.autolinks`。
+
+| 输入 | 4bb80b1 | f018535 | 加速比 |
+| --- | ---: | ---: | ---: |
+| 普通英文段落，仅结尾有句号 | 39.456 ms | 0.652 ms | 60.52× |
+| 普通英文段落，仅结尾有一个网址 | 39.019 ms | 0.623 ms | 62.63× |
+| 重复行内 HTML 标签 | 36.402 ms | 1.219 ms | 29.86× |
+| 带大量软换行的单段正文 | 1.236 ms | 0.829 ms | 1.49× |
+| 未配对的强调标记 | 6.461 ms | 3.142 ms | 2.06× |
+
+[Apple M4 三轮数据](focused-m4.csv)中，`base` 对应 4bb80b1，`new` 对应 f018535。两个版本使用相同的 Release 测试程序，表中取三轮中位数的中位数。复测旧版本时保留当前基准代码，仅替换库源码。自动链接用例主要测量排除大量无效候选的成本，表中的加速比只适用于对应输入。

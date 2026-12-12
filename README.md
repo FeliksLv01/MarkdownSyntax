@@ -57,23 +57,25 @@ This prints `H1` and `F = ma`. The paragraph contains an inline `.math` node. Us
 
 ## Performance
 
-On an Apple M4, a **1 MiB mixed document** took **20.16 ms** with MarkdownSyntax and **100.64 ms** with swift-markdown 0.9.0. The mix includes Chinese and English prose, nested lists, tables, tasks, links and code. For a single 1 MiB paragraph, the difference narrowed to 1.31 ms versus 1.52 ms.
+On an Apple M4, a **1 MiB mixed document** took **19.21 ms** with MarkdownSyntax and **98.54 ms** with swift-markdown 0.9.0. The mix includes Chinese and English prose, nested lists, tables, tasks, links and code. For a single 1 MiB paragraph, the difference narrowed to 1.29 ms versus 1.52 ms.
 
 | Input | MarkdownSyntax | swift-markdown 0.9.0 | Throughput ratio¹ |
 | --- | ---: | ---: | ---: |
-| 64 KiB mixed | 1.26 ms | 6.25 ms | 4.94× |
-| 256 KiB mixed | 5.08 ms | 25.14 ms | 4.95× |
-| 1 MiB mixed | 20.16 ms | 100.64 ms | 4.99× |
-| 4 MiB mixed | 81.91 ms | 403.73 ms | 4.93× |
-| CommonMark spec text | 2.51 ms | 5.59 ms | 2.23× |
-| 1 MiB plain paragraph | 1.31 ms | 1.52 ms | 1.16× |
-| 1 MiB with trailing bold text | 1.31 ms | 1.53 ms | 1.17× |
-| 1 MiB with a trailing link | 1.32 ms | 1.54 ms | 1.17× |
-| 1 MiB with trailing inline code | 1.32 ms | 1.53 ms | 1.17× |
-| 256 KiB dense inline markup | 9.36 ms | 37.85 ms | 4.04× |
-| 256 KiB LaTeX | 3.48 ms | — | — |
+| 64 KiB mixed | 1.20 ms | 6.17 ms | 5.16× |
+| 256 KiB mixed | 4.74 ms | 24.44 ms | 5.16× |
+| 1 MiB mixed | 19.21 ms | 98.54 ms | 5.13× |
+| 4 MiB mixed | 77.64 ms | 395.96 ms | 5.10× |
+| CommonMark spec text | 2.08 ms | 5.47 ms | 2.63× |
+| 1 MiB plain paragraph | 1.29 ms | 1.52 ms | 1.17× |
+| 1 MiB with trailing bold text | 1.30 ms | 1.52 ms | 1.17× |
+| 1 MiB with a trailing link | 1.31 ms | 1.52 ms | 1.16× |
+| 1 MiB with trailing inline code | 1.25 ms | 1.46 ms | 1.17× |
+| 256 KiB dense inline markup | 8.73 ms | 35.77 ms | 4.10× |
+| 256 KiB LaTeX | 3.41 ms | — | — |
 
 ¹ MarkdownSyntax throughput divided by swift-markdown throughput. Times are medians of 30 single-threaded Release runs after four warm-ups on macOS 27.2.1 with Swift 6.4.2. Both APIs build and release their own trees with different metadata. Math has no equivalent baseline. See the [methodology](Benchmarks/README.md) and [CSV including P95](Benchmarks/macos-m4.csv).
+
+[Focused benchmarks](Benchmarks/README.md#focused-parser-benchmarks) cover automatic links, inline HTML, multiline paragraphs and unmatched emphasis delimiters.
 
 ## Status and testing
 
