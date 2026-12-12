@@ -82,3 +82,7 @@ Ordinary parses limit nested containers and inline recursion. Use `.extendedNest
 The SwiftPM library imports only Foundation beyond the Swift standard library. It has no declared platform restriction, UI framework, C target, binary target or external package dependency. The toolchain must provide Foundation including regular expressions.
 
 Run `swift test` and `swift test -c release`. CI targets macOS, Linux and Windows. The optional [compatibility tests](Compatibility/README.md) have their own manifest and are isolated from the library.
+
+## Performance
+
+See the [Release benchmark](Benchmarks/README.md) for reproducible full-document measurements against swift-markdown.
