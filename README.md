@@ -74,7 +74,7 @@ On an Apple M4, a **1 MiB mixed document** took **24.46 ms** with MarkdownSyntax
 
 ## Status and testing
 
-The API is experimental. Native tests have run on macOS, Linux and the iOS Simulator. iOS, Mac Catalyst, tvOS, watchOS and visionOS builds have been checked. Windows is in the CI matrix and awaits verification.
+The API is experimental. Native tests have run on macOS, Linux and the iOS Simulator. iOS, Mac Catalyst, tvOS, watchOS and visionOS builds have been checked. CI runs on macOS and Linux.
 
 The [compatibility suite](Compatibility/README.md) covers 670 CommonMark examples and runs 300 upstream Swift tests through an adapter. The public API has its own node types and omits source ranges and formatters.
 

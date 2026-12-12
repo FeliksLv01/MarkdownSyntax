@@ -74,7 +74,7 @@ for block in document.blocks {
 
 ## 项目状态与测试
 
-API 仍在实验阶段。已在 macOS、Linux 和 iOS 模拟器运行原生测试，已验证 iOS、Mac Catalyst、tvOS、watchOS 和 visionOS 构建。Windows 已纳入 CI，仍待验证。
+API 仍在实验阶段。已在 macOS、Linux 和 iOS 模拟器运行原生测试，已验证 iOS、Mac Catalyst、tvOS、watchOS 和 visionOS 构建。CI 持续检查 macOS 和 Linux。
 
 [兼容性测试](Compatibility/README.zh-CN.md)覆盖 670 个 CommonMark 样例，并通过适配层运行 300 项上游 Swift 测试。公开 API 使用独立节点类型，暂未提供源码范围和格式化器。
 
