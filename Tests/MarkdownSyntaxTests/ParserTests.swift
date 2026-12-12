@@ -57,9 +57,9 @@ final class ParserTests: XCTestCase {
                 .list(
                     start: nil,
                     items: [
-                        .init(checked: true, blocks: [.paragraph([.text("yes")])]),
-                        .init(checked: false, blocks: [.paragraph([.text("no")]), nested]),
-                        .init(blocks: [.paragraph([.text("third")])])
+                        .init(checked: true, loose: true, blocks: [.paragraph([.text("yes")])]),
+                        .init(checked: false, loose: true, blocks: [.paragraph([.text("no")]), nested]),
+                        .init(loose: true, blocks: [.paragraph([.text("third")])])
                     ])
             ])
     }

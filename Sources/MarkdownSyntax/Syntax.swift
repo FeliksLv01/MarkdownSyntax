@@ -7,7 +7,9 @@ public enum MarkdownBlock: Sendable, Equatable {
     case list(start: Int?, items: [MarkdownListItem])
     /// An unfinished fenced block has isClosed set to false.
     case code(language: String, source: String, isClosed: Bool)
+    case html(String)
     case math(String)
+    case footnoteDefinition(String, [MarkdownBlock])
     case thematicBreak
     case table(MarkdownTable)
 }
@@ -15,10 +17,12 @@ public enum MarkdownBlock: Sendable, Equatable {
 public struct MarkdownListItem: Sendable, Equatable {
     /// nil for an ordinary list item.
     public let checked: Bool?
+    public let loose: Bool
     public let blocks: [MarkdownBlock]
 
-    public init(checked: Bool? = nil, blocks: [MarkdownBlock]) {
+    public init(checked: Bool? = nil, loose: Bool = false, blocks: [MarkdownBlock]) {
         self.checked = checked
+        self.loose = loose
         self.blocks = blocks
     }
 }
@@ -50,13 +54,16 @@ public struct MarkdownDestination: Sendable, Equatable {
 public enum MarkdownInline: Sendable, Equatable {
     case text(String)
     case code(String)
+    case footnoteReference(String)
     case symbol(String)
+    case html(String)
     case math(String)
     case emphasis([MarkdownInline])
     case strong([MarkdownInline])
     case strikethrough([MarkdownInline])
     case link(MarkdownDestination, label: [MarkdownInline])
     case image(MarkdownDestination, alt: [MarkdownInline])
+    case attributes(String, [MarkdownInline])
     case softBreak
     case hardBreak
 }

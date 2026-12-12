@@ -18,7 +18,7 @@ extension MarkdownWalker {
         switch block {
         case .paragraph(let content), .heading(_, let content):
             for inline in content { visit(inline) }
-        case .quote(let children):
+        case .footnoteDefinition(_, let children), .quote(let children):
             for child in children { visit(child) }
         case .list(_, let items):
             for item in items {
@@ -27,7 +27,7 @@ extension MarkdownWalker {
         case .table(let table):
             visitRow(table.header)
             for row in table.rows { visitRow(row) }
-        case .code, .math, .thematicBreak:
+        case .html, .code, .math, .thematicBreak:
             break
         }
     }
@@ -35,9 +35,9 @@ extension MarkdownWalker {
     public mutating func descend(into inline: MarkdownInline) {
         switch inline {
         case .emphasis(let content), .strong(let content), .strikethrough(let content),
-            .link(_, let content), .image(_, let content):
+            .attributes(_, let content), .link(_, let content), .image(_, let content):
             for child in content { visit(child) }
-        case .text, .code, .symbol, .math, .softBreak, .hardBreak:
+        case .footnoteReference, .html, .text, .code, .symbol, .math, .softBreak, .hardBreak:
             break
         }
     }

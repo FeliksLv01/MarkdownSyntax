@@ -70,6 +70,15 @@ Use one stream per document and apply updates in order to its matching snapshot.
 2. `InlineParser` resolves inline content against the document's definitions. Temporary byte slices stay inside the parse. The public tree owns its strings.
 3. `MarkdownStream` retains the source for invalidation and asks the same block reader to parse the mutable suffix. Documents containing reference definitions fall back to full parsing. Long single paragraphs may also require a full pass per append.
 
-The current subset covers headings, quotes, lists and task items, fences, pipe tables, basic emphasis, double-tilde strikethrough, links, images, single-line link definitions, code, symbol links and math. It supports `\(...\)` inline and standalone `$$...$$` or `\[...\]` blocks. Nested containers and inline recursion are bounded. CommonMark and GFM compatibility is incomplete, including HTML, entity decoding, complex delimiter runs, multiline constructs and escaped table separators. There is no source mapping or rendering layer.
+## Dialects
 
-Run `swift test` and `swift test -c release` from this repository.
+Use `MarkdownDocument(parsing: source, options: [])` for the CommonMark baseline.
+The default `.standard` enables smart punctuation, tables, task items, double-tilde strikethrough, symbol links and math. Math uses `\(...\)` inline and standalone `$$...$$` or `\[...\]` blocks. Other options include autolinks, single-tilde strikethrough, footnotes, custom attributes, inline-only parsing and whitespace preservation.
+
+Ordinary parses limit nested containers and inline recursion. Use `.extendedNesting` only on a dedicated thread with enough stack for traversal and destruction. The public tree has no source ranges or renderer. Treat HTML and link destinations as untrusted data.
+
+## Platforms and tests
+
+The SwiftPM library imports only Foundation beyond the Swift standard library. It has no declared platform restriction, UI framework, C target, binary target or external package dependency. The toolchain must provide Foundation including regular expressions.
+
+Run `swift test` and `swift test -c release`. CI targets macOS, Linux and Windows. The optional [compatibility tests](Compatibility/README.md) have their own manifest and are isolated from the library.

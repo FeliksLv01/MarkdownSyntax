@@ -2,10 +2,13 @@ import Foundation
 
 struct InlineParser {
     let references: [String: MarkdownDestination]
+    let attributes: [String: String]
+    let options: MarkdownOptions
 
     func parse(_ input: Bytes, depth: Int = 0) -> [MarkdownInline] {
         guard depth < 24 else { return [.text(input.string)] }
-        var output = [MarkdownInline]()
+        let index = InlineIndex(input, options: options)
+        var delimiters = Delimiters()
         var i = input.startIndex
         var start = i
         let end = input.endIndex
@@ -13,13 +16,13 @@ struct InlineParser {
         func flush() {
             if start < i { pending += input[start ..< i].string }
             if !pending.isEmpty {
-                output.append(.text(pending))
+                delimiters.nodes.append(.text(pending))
                 pending = ""
             }
         }
         func emit(_ node: MarkdownInline, through next: Int) {
             flush()
-            output.append(node)
+            delimiters.nodes.append(node)
             i = next
             start = next
         }
@@ -33,9 +36,53 @@ struct InlineParser {
         }
         while i < end {
             let b = input[i]
+            if b == 38, let (value, n) = input[i...].entity() {
+                pending += input[start ..< i].string + value
+                i += n
+                start = i
+                continue
+            }
+            if b == 60, index.hasAngles, let (node, n) = HTML.angle(input[i...]) {
+                emit(node, through: i + n)
+                continue
+            }
+            if index.hasAutoLink, depth == 0,
+                i == input.startIndex || [32, 9, 10, 40, 47, 58, 42, 126, 95, 34, 39].contains(input[i - 1]),
+                let (node, n) = HTML.autolink(input[i...])
+            {
+                emit(node, through: i + n)
+                continue
+            }
+            if options.contains(.footnotes), input[i...].begins("[^"), let j = input[(i + 2)...].firstIndex(of: 93), j > i + 2 {
+                emit(.footnoteReference(input[(i + 2) ..< j].string), through: j + 1)
+                continue
+            }
+            if b == 94 && options.contains(.attributes) && input[i...].begins("^["),
+                let mid = closing("]", after: i + 2), mid + 1 < end
+            {
+                let marker = input[mid + 1]
+                if marker == 40 || marker == 91, let last = closing(marker == 40 ? ")" : "]", after: mid + 2) {
+                    let value = input[(mid + 2) ..< last]
+                    if let raw = marker == 40 ? value.string : attributes[value.referenceKey] {
+                        emit(.attributes(raw, parse(input[(i + 2) ..< mid], depth: depth + 1)), through: last + 1)
+                        continue
+                    }
+                }
+            }
+            if b == 10 && !options.contains(.preserveWhitespace) {
+                let hard = i >= start + 2 && input[i - 1] == 32 && input[i - 2] == 32
+                let next = i + 1
+                while i > start && input[i - 1] == 32 { i -= 1 }
+                emit(hard ? .hardBreak : .softBreak, through: next)
+                continue
+            }
             if b == 92 && i + 1 < end {
+                if input[i + 1] == 10 {
+                    emit(.hardBreak, through: i + 2)
+                    continue
+                }
                 let next = input[i + 1]
-                if next == 40, let close = closing("\\)", after: i + 2), close > i + 2 {
+                if options.contains(.math), next == 40, let close = closing("\\)", after: i + 2), close > i + 2 {
                     emit(.math(input[(i + 2) ..< close].string), through: close + 2)
                     continue
                 }
@@ -47,7 +94,7 @@ struct InlineParser {
                     i += 2
                     continue
                 }
-            } else if b == 45 && i + 1 < end && input[i + 1] == 45 {
+            } else if options.contains(.smart) && b == 45 && i + 1 < end && input[i + 1] == 45 {
                 let width = input[i...].prefix { $0 == 45 }.count
                 let short = width % 3 == 0 ? 0 : (width % 2 == 0 ? width / 2 : (width % 3 == 2 ? 1 : 2))
                 pending += input[start ..< i].string
@@ -58,50 +105,39 @@ struct InlineParser {
                 continue
             } else if b == 96 {
                 let ticks = input[i...].prefix { $0 == 96 }.count
-                var j = i + ticks
-                while j < end {
-                    if input[j] != 96 {
-                        j += 1
-                        continue
+                if let j = index.codeEnd(input, at: i, width: ticks) {
+                    var code = input[(i + ticks) ..< j].string.replacingOccurrences(of: "\n", with: " ")
+                    if code.first == " " && code.last == " " && code.contains(where: { $0 != " " }) {
+                        code = String(code.dropFirst().dropLast())
                     }
-                    let width = input[j...].prefix { $0 == 96 }.count
-                    if width == ticks { break }
-                    j += width
-                }
-                if j < end {
-                    var code = input[(i + ticks) ..< j]
-                    if code.first == 32 && code.last == 32 && !code.trimmed.isEmpty { code = code.dropFirst().dropLast() }
-                    emit(ticks == 2 ? .symbol(code.string) : .code(code.string), through: j + ticks)
+                    emit(ticks == 2 && options.contains(.symbols) ? .symbol(code) : .code(code), through: j + ticks)
                 } else {
                     i += ticks
                 }
                 continue
-            } else if b == 42 || b == 95 || b == 126 {
-                let double = i + 1 < end && input[i + 1] == b
-                if b == 126 && !double {
-                    i += 1
-                    continue
-                }
-                let width = double ? 2 : 1
-                let token = input[i ..< (i + width)].string
-                if i + width < end, input[i + width] != 32,
-                    let j = closing(token, after: i + width), j > i + width, input[j - 1] != 32
-                {
-                    let content = parse(input[(i + width) ..< j], depth: depth + 1)
-                    emit(b == 126 ? .strikethrough(content) : (double ? .strong(content) : .emphasis(content)), through: j + width)
-                    continue
-                }
+            } else if b == 42 || b == 95 || (b == 126 && options.contains(.strikethrough))
+                || ((b == 34 || b == 39) && options.contains(.smart))
+            {
+                let width = (b == 34 || b == 39) ? 1 : input[i...].prefix { $0 == b }.count
+                flush()
+                delimiters.process(input, at: i, width: width, options: options)
                 i += width
+                start = i
+                continue
+            } else if b == 46 && options.contains(.smart) && input[i...].begins("...") {
+                pending += input[start ..< i].string + "…"
+                i += 3
+                start = i
                 continue
             } else if b == 91 || (b == 33 && i + 1 < end && input[i + 1] == 91) {
                 let label = i + (b == 33 ? 2 : 1)
-                if let j = closing("]", after: label) {
+                if let j = index.bracket(input, after: label) {
                     let text = input[label ..< j]
                     var next = j + 1
                     var target: MarkdownDestination?
-                    if next < end && input[next] == 40, let k = closing(")", after: next + 1) {
-                        target = MarkdownDestination(input[(next + 1) ..< k])
-                        next = k + 1
+                    if next < end && input[next] == 40, let (destination, k) = input[(next + 1)...].target(inline: true) {
+                        target = destination
+                        next = k
                     } else if !references.isEmpty {
                         var key = text
                         if next < end && input[next] == 91, let k = closing("]", after: next + 1) {
@@ -112,6 +148,10 @@ struct InlineParser {
                     }
                     if let target {
                         let content = parse(text, depth: depth + 1)
+                        if b == 91 && content.contains(where: \.containsLink) {
+                            i += 1
+                            continue
+                        }
                         emit(b == 33 ? .image(target, alt: content) : .link(target, label: content), through: next)
                         continue
                     }
@@ -120,35 +160,12 @@ struct InlineParser {
             i += 1
         }
         flush()
-        return output
+        return Delimiters.joined(delimiters.nodes[...])
     }
 }
 
 extension Bytes {
     var referenceKey: String {
         string.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
-    }
-}
-
-extension MarkdownDestination {
-    init?(_ bytes: Bytes) {
-        let raw = bytes.trimmed
-        let url: Bytes
-        let suffix: Bytes
-        if raw.first == 60, let close = raw.firstIndex(of: 62) {
-            url = raw.dropFirst()[..<close]
-            suffix = raw[(close + 1)...].trimmed
-        } else {
-            url = raw.prefix { $0 != 32 && $0 != 9 }
-            suffix = raw.dropFirst(url.count).trimmed
-        }
-        var title: String?
-        if !suffix.isEmpty {
-            guard suffix.count >= 2, suffix.first == suffix.last,
-                suffix.first == 34 || suffix.first == 39
-            else { return nil }
-            title = suffix.dropFirst().dropLast().string
-        }
-        self.init(url: url.string, title: title)
     }
 }

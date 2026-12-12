@@ -15,17 +15,18 @@ final class WalkerTests: XCTestCase {
             }
         }
 
-        let document = MarkdownDocument(parsing: """
-            # **Title**
+        let document = MarkdownDocument(
+            parsing: """
+                # **Title**
 
-            > - [link](example)
+                > - [link](example)
 
-            | h |
-            | - |
-            | *cell* |
+                | h |
+                | - |
+                | *cell* |
 
-            ![hidden](image.png)
-            """)
+                ![hidden](image.png)
+                """)
         var walker = Collector()
         walker.walk(document)
         XCTAssertEqual(walker.values, ["Title", "link", "h", "cell"])

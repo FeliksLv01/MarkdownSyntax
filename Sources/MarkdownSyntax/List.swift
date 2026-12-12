@@ -20,19 +20,21 @@ struct ListMarker {
         guard tail.isEmpty || tail.first == 32 || tail.first == 9 else { return nil }
         indent = line.count - s.count
         delimiter = mark
-        contentOffset = indent + digits.count + 2
+        let spaces = tail.prefix { $0 == 32 }.count
+        contentOffset = indent + digits.count + 1 + (spaces > 4 || tail.trimmed.isEmpty ? 1 : max(1, spaces))
     }
 }
 
 extension BlockReader {
     mutating func list(_ lines: ArraySlice<Bytes>, index i: inout Int, marker: ListMarker, depth: Int) -> Outline {
         var items = [(Bool?, [Outline])]()
+        var loose = false
         while i < lines.endIndex, let m = ListMarker(lines[i]),
-            m.delimiter == marker.delimiter && m.indent == marker.indent
+            m.delimiter == marker.delimiter && m.indent < 4 && !Self.rule(lines[i])
         {
             var first = lines[i].dropFirst(m.contentOffset)
             var checked: Bool?
-            if first.begins("[ ] ") || first.begins("[x] ") || first.begins("[X] ") {
+            if options.contains(.tasks), first.begins("[ ] ") || first.begins("[x] ") || first.begins("[X] ") {
                 checked = !first.begins("[ ] ")
                 first = first.dropFirst(4)
             }
@@ -40,17 +42,31 @@ extension BlockReader {
             i += 1
             while i < lines.endIndex {
                 let next = lines[i]
-                if next.trimmed.isEmpty {
+                if next.isBlank {
+                    body.append(next.dropFirst(min(m.contentOffset, next.prefix { $0 == 32 }.count)))
+                } else if next.count >= m.contentOffset && next.prefix(m.contentOffset).allSatisfy({ $0 == 32 }) {
+                    if first.isEmpty && body.count > 1 && body[1].trimmed.isEmpty { break }
+                    let continuation = next.dropFirst(m.contentOffset)
+                    if body.last?.isBlank == true && body.count > 1 {
+                        let previous = body.last(where: { !$0.trimmed.isEmpty })
+                        let deeper = previous.flatMap(ListMarker.init).map { continuation.prefix(while: { $0 == 32 }).count >= $0.contentOffset } ?? false
+                        if !deeper && !first.begins("    ") && !first.begins("```") { loose = true }
+                        if first.begins("    ") && !continuation.begins("    ") { loose = true }
+                        if first.begins("```") && previous?.trimmed.begins("```") == true { loose = true }
+                    }
+                    body.append(continuation)
+                } else if !Self.interrupts(next), !body.last!.trimmed.isEmpty, !first.begins("    "), ListMarker(next) == nil || next.begins("    ") {
                     body.append(next)
-                } else if next.prefix(while: { $0 == 32 }).count >= m.contentOffset {
-                    body.append(next.dropFirst(m.contentOffset))
                 } else {
                     break
                 }
                 i += 1
             }
+            if body.count > 1 && body.last!.trimmed.isEmpty && i < lines.endIndex && ListMarker(lines[i])?.delimiter == marker.delimiter {
+                loose = true
+            }
             items.append((checked, blocks(body[...], depth: depth + 1)))
         }
-        return .list(marker.start, items)
+        return .list(marker.start, loose, items)
     }
 }

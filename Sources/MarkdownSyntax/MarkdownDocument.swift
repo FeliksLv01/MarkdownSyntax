@@ -6,8 +6,8 @@ public struct MarkdownDocument: Sendable, Equatable {
         self.blocks = blocks
     }
 
-    public init(parsing source: String) {
-        self.blocks = BlockReader.read(Array(source.utf8)[...]).blocks
+    public init(parsing source: String, options: MarkdownOptions = .standard) {
+        self.blocks = BlockReader.read(Array(source.utf8)[...], options: options).blocks
     }
 }
 
@@ -28,15 +28,16 @@ public struct MarkdownStream: Sendable {
     private var offset = 0
     private var committed = 0
 
-    public init() {}
+    private let options: MarkdownOptions
+    public init(options: MarkdownOptions = .standard) { self.options = options }
 
     public mutating func append(_ delta: String) -> Update {
         source.append(contentsOf: delta.utf8)
-        var result = BlockReader.read(source[offset...])
+        var result = BlockReader.read(source[offset...], options: options)
         if result.hasDefinitions && offset > 0 {
             committed = 0
             offset = 0
-            result = BlockReader.read(source[...])
+            result = BlockReader.read(source[...], options: options)
         }
         let update = Update(replaceFrom: committed, blocks: result.blocks)
         if !result.hasDefinitions, let boundary = result.boundary {

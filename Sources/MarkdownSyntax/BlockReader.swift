@@ -4,20 +4,25 @@ import Foundation
 /// so forward references work without a second block parse.
 enum Outline {
     case prose([Bytes], level: Int?)
-    case quote([Outline])
-    case list(Int?, [(Bool?, [Outline])])
+    case quote(Int, [Outline])
+    case list(Int?, Bool, [(Bool?, [Outline])])
     case table([MarkdownTable.Alignment], Bytes, [Bytes])
+    case footnote(String, [Outline])
     case literal(MarkdownBlock)
 
     func resolve(_ parser: InlineParser) -> MarkdownBlock {
         switch self {
+        case let .footnote(key, body): return .footnoteDefinition(key, body.map { $0.resolve(parser) })
         case let .literal(block): return block
-        case let .quote(children): return .quote(children.map { $0.resolve(parser) })
-        case let .list(start, items):
+        case let .quote(count, children):
+            var block = MarkdownBlock.quote(children.map { $0.resolve(parser) })
+            for _ in 1 ..< count { block = .quote([block]) }
+            return block
+        case let .list(start, loose, items):
             return .list(
                 start: start,
                 items: items.map { checked, children in
-                    MarkdownListItem(checked: checked, blocks: children.map { $0.resolve(parser) })
+                    MarkdownListItem(checked: checked, loose: loose, blocks: children.map { $0.resolve(parser) })
                 })
         case let .table(alignments, header, rows):
             func row(_ source: Bytes) -> MarkdownTable.Row {
@@ -26,10 +31,15 @@ enum Outline {
             }
             return .table(MarkdownTable(alignments: alignments, header: row(header), rows: rows.map(row)))
         case let .prose(lines, level):
-            var result = [MarkdownInline]()
-            for (index, line) in lines.enumerated() {
-                if index > 0 { result.append(lines[index - 1].ends("  ") ? .hardBreak : .softBreak) }
-                result += parser.parse(line.trimmed)
+            let result: [MarkdownInline]
+            if lines.count == 1 {
+                result = parser.parse(lines[0].trimmed)
+            } else {
+                let joined = lines.enumerated().map { n, line in
+                    let spaces = n + 1 < lines.count ? String(repeating: " ", count: line.reversed().prefix { $0 == 32 }.count) : ""
+                    return line.trimmed.string + spaces
+                }.joined(separator: "\n")
+                result = parser.parse(Array(joined.utf8)[...])
             }
             if let level { return .heading(level: level, content: result) }
             return .paragraph(result)
@@ -45,32 +55,95 @@ struct BlockReader {
     }
 
     private var references: [String: MarkdownDestination] = [:]
+    private var attributes: [String: String] = [:]
     private var boundary: (offset: Int, count: Int)?
+    private var hasNotes = false
     private var pendingMath = false
+    private var normalized = false
     private let source: Bytes
-    static let depthLimit = 24
+    let options: MarkdownOptions
+    var depthLimit: Int { options.contains(.extendedNesting) ? 1024 : 24 }
 
-    static func read(_ bytes: Bytes) -> Result {
-        var reader = BlockReader(source: bytes)
-        var lines = bytes.split(separator: 10, omittingEmptySubsequences: false).map {
+    static func read(_ bytes: Bytes, options: MarkdownOptions) -> Result {
+        var reader = BlockReader(source: bytes, options: options)
+        if !options.intersection([.inlineOnly, .preserveWhitespace]).isEmpty {
+            let parser = InlineParser(references: [:], attributes: [:], options: options)
+            let source = options.contains(.preserveWhitespace) ? bytes : bytes.normalized
+            return Result(blocks: [.paragraph(parser.parse(source))], boundary: nil, hasDefinitions: false)
+        }
+        let special = bytes.contains(13) || bytes.contains(0) || bytes.contains(9)
+        reader.normalized = special
+        let input = special ? bytes.normalized : bytes
+        var lines = input.split(separator: 10, omittingEmptySubsequences: false).map {
             $0.last == 13 ? $0.dropLast() : $0
         }
-        if bytes.last == 10 { lines.removeLast() }
+        if input.last == 10 { lines.removeLast() }
         let outline = reader.blocks(lines[...], depth: 0)
-        let parser = InlineParser(references: reader.references)
+        let parser = InlineParser(references: reader.references, attributes: reader.attributes, options: options)
         return Result(
-            blocks: outline.map { $0.resolve(parser) }, boundary: reader.boundary,
-            hasDefinitions: !reader.references.isEmpty)
+            blocks: outline.map { $0.resolve(parser) }, boundary: special ? nil : reader.boundary,
+            hasDefinitions: reader.hasNotes || !reader.attributes.isEmpty || !reader.references.isEmpty)
     }
 
-    private mutating func definition(_ line: Bytes) -> Bool {
-        guard line.first == 91, let close = line.firstIndex(of: 93),
-            line[close...].begins("]:")
-        else { return false }
-        let key = line.dropFirst()[..<close].referenceKey
-        guard !key.isEmpty, let target = MarkdownDestination(line[(close + 2)...]), !target.url.isEmpty else { return false }
+    private mutating func definition(_ lines: ArraySlice<Bytes>, index i: inout Int) -> Bool {
+        let first = lines[i - 1].trimmed
+        guard first.first == 91 else { return false }
+        var data = Array(first)
+        var j = i
+        while !data.contains(93) && data.count < 1000 && j < lines.endIndex && !lines[j].trimmed.isEmpty {
+            data += [10] + lines[j].trimmed
+            j += 1
+        }
+        var k = 1
+        while k < data.count && data[k] != 93 {
+            if data[k] == 91 { return false }
+            k += data[k] == 92 ? 2 : 1
+        }
+        guard k <= 1000, k + 1 < data.count, data[k + 1] == 58 else { return false }
+        let key = data[1 ..< k].referenceKey
+        guard !key.isEmpty else { return false }
+        var dest = Array(data[(k + 2)...].trimmed)
+        if dest.isEmpty && j < lines.endIndex {
+            dest = Array(lines[j].trimmed)
+            j += 1
+        }
+        var valid = dest[...].target(inline: false)?.0
+        var consumed = j
+        if valid?.title == nil {
+            while j < lines.endIndex && !lines[j].trimmed.isEmpty {
+                if valid != nil && ![34, 39, 40].contains(lines[j].trimmed.first!) { break }
+                if valid == nil && !dest.contains(34) && !dest.contains(39) && !dest.contains(40) { break }
+                dest += [10] + lines[j].trimmed
+                j += 1
+                if let next = dest[...].target(inline: false)?.0 {
+                    valid = next
+                    consumed = j
+                    break
+                }
+            }
+        }
+        guard let target = valid else { return false }
         if references[key] == nil { references[key] = target }
+        i = consumed
         return true
+    }
+
+    static func rule(_ line: Bytes) -> Bool {
+        let s = line.trimmed
+        guard !line.begins("    "), let c = s.first, [42, 45, 95].contains(c) else { return false }
+        var count = 0
+        for b in s {
+            if b == c { count += 1 } else if b != 32 && b != 9 { return false }
+        }
+        return count >= 3
+    }
+    static func interrupts(_ line: Bytes) -> Bool {
+        let s = line.trimmed
+        if s.isEmpty { return true }
+        if line.begins("    ") { return false }
+        if s.first == 62 || s.first == 35 || rule(line) || s.begins("```") || s.begins("~~~") || s.begins("$$") { return true }
+        if let m = ListMarker(line), m.start == nil || m.start == 1 { return true }
+        return s.first == 60 && HTML.terminator(s, interrupt: true) != nil
     }
 
     mutating func blocks(_ lines: ArraySlice<Bytes>, depth: Int) -> [Outline] {
@@ -92,7 +165,7 @@ struct BlockReader {
                 flush()
                 // Only completed top-level blank lines can close a stable prefix.
                 // A list may still gain items across blank lines.
-                if depth == 0, !pendingMath, line.endIndex < source.endIndex {
+                if depth == 0, !pendingMath, line.endIndex < source.endIndex, !normalized {
                     if case .list = result.last { continue }
                     let newline = line.endIndex + (source[line.endIndex] == 13 ? 1 : 0)
                     if newline < source.endIndex && source[newline] == 10 {
@@ -101,35 +174,83 @@ struct BlockReader {
                 }
                 continue
             }
+            if line.begins("    ") && !paragraph.isEmpty {
+                paragraph.append(line)
+                continue
+            }
             if line.begins("    ") && paragraph.isEmpty {
                 var code = line.dropFirst(4).string + "\n"
-                while i < end && lines[i].begins("    ") {
-                    code += lines[i].dropFirst(4).string + "\n"
+                var gap = ""
+                while i < end {
+                    if lines[i].trimmed.isEmpty {
+                        gap += lines[i].dropFirst(4).string + "\n"
+                    } else if lines[i].begins("    ") {
+                        code += gap + lines[i].dropFirst(4).string + "\n"
+                        gap = ""
+                    } else {
+                        break
+                    }
                     i += 1
                 }
                 result.append(.literal(.code(language: "", source: code, isClosed: true)))
                 continue
             }
-            if paragraph.isEmpty && definition(s) { continue }
-            if s.begins("```") || s.begins("~~~") {
+            if s.first == 60, let terminator = HTML.terminator(s, interrupt: !paragraph.isEmpty) {
+                flush()
+                var html = line.string + "\n"
+                while i < end {
+                    if terminator.isEmpty {
+                        if lines[i].trimmed.isEmpty { break }
+                    } else if lines[i - 1].string.lowercased().contains(terminator) {
+                        break
+                    }
+                    html += lines[i].string + "\n"
+                    i += 1
+                }
+                result.append(.literal(.html(html)))
+                continue
+            }
+            if options.contains(.attributes), paragraph.isEmpty, s.begins("^["),
+                let close = s.firstIndex(of: 93), close > s.startIndex + 2, s[close...].begins("]:")
+            {
+                let key = s[(s.startIndex + 2) ..< close].referenceKey
+                if attributes[key] == nil { attributes[key] = s[(close + 2)...].trimmed.string }
+                continue
+            }
+            if options.contains(.footnotes), depth < depthLimit, s.begins("[^"),
+                let close = s.firstIndex(of: 93), close > s.startIndex + 2, s[close...].begins("]:")
+            {
+                flush()
+                hasNotes = true
+                let key = s[(s.startIndex + 2) ..< close].string
+                var body = [s[(close + 2)...].trimmed]
+                while i < end && (lines[i].trimmed.isEmpty || lines[i].begins("    ")) {
+                    body.append(lines[i].dropFirst(4))
+                    i += 1
+                }
+                result.append(.footnote(key, blocks(body[...], depth: depth + 1)))
+                continue
+            }
+            if paragraph.isEmpty && definition(lines, index: &i) { continue }
+            if (s.begins("```") && !s.drop(while: { $0 == 96 }).contains(96)) || s.begins("~~~") {
                 flush()
                 let fence = s.prefix { $0 == s.first }
-                let info = s.dropFirst(fence.count).trimmed.string
+                let info = s.dropFirst(fence.count).trimmed.unescaped
                 var code = ""
                 var closed = false
                 while i < end {
                     let next = lines[i]
                     i += 1
-                    if next.trimmed.starts(with: fence) && next.trimmed.dropFirst(fence.count).allSatisfy({ $0 == fence.first }) {
+                    if !next.begins("    ") && next.trimmed.starts(with: fence) && next.trimmed.dropFirst(fence.count).allSatisfy({ $0 == fence.first }) {
                         closed = true
                         break
                     }
-                    code += next.string + "\n"
+                    code += next.dropFirst(min(line.prefix { $0 == 32 }.count, next.prefix { $0 == 32 }.count)).string + "\n"
                 }
                 result.append(.literal(.code(language: info, source: code, isClosed: closed)))
                 continue
             }
-            if s.begins("$$") || s.begins("\\[") {
+            if options.contains(.math), s.begins("$$") || s.begins("\\[") {
                 let closer = s.begins("$$") ? "$$" : "\\]"
                 var j = i
                 var last = s.dropFirst(2)
@@ -173,34 +294,53 @@ struct BlockReader {
                     continue
                 }
             }
-            if s.first == 62 && depth < Self.depthLimit {
+            if s.first == 62 && depth < depthLimit {
                 flush()
-                var quote = [s.dropFirst().trimmed]
-                while i < end && lines[i].trimmed.first == 62 {
-                    quote.append(lines[i].trimmed.dropFirst().trimmed)
+                func unquote(_ s: Bytes) -> Bytes {
+                    let tail = s.drop(while: { $0 == 32 }).dropFirst()
+                    return tail.first == 32 ? tail.dropFirst() : tail
+                }
+                var quote = [unquote(line)]
+                while i < end {
+                    if lines[i].trimmed.first == 62 && !lines[i].begins("    ") {
+                        quote.append(unquote(lines[i]))
+                    } else if !Self.interrupts(lines[i]), let prior = quote.last, !prior.trimmed.isEmpty,
+                        !prior.begins("    "), !prior.trimmed.begins("```"), !prior.trimmed.begins("~~~"), !Self.rule(prior), prior.trimmed.first != 35
+                    {
+                        quote.append(lines[i].trimmed.first == 61 ? Array(("    " + lines[i].string).utf8)[...] : lines[i])
+                    } else {
+                        break
+                    }
                     i += 1
                 }
-                result.append(.quote(blocks(quote[...], depth: depth + 1)))
+                var count = 1
+                if quote.count == 1 {
+                    while quote[0].first == 62 && (options.contains(.extendedNesting) || count + depth < depthLimit) {
+                        quote[0] = unquote(quote[0])
+                        count += 1
+                    }
+                }
+                result.append(.quote(count, blocks(quote[...], depth: depth + count)))
                 continue
             }
-            if s.count >= 3, let c = s.first, [45, 42, 95].contains(c), s.allSatisfy({ $0 == c }) {
+            if Self.rule(line) {
                 flush()
                 result.append(.literal(.thematicBreak))
                 continue
             }
-            if depth < Self.depthLimit, let marker = ListMarker(line) {
+            if depth < depthLimit, let marker = ListMarker(line), paragraph.isEmpty || ((marker.start ?? 1) == 1 && line.count > marker.contentOffset) {
                 flush()
                 i -= 1
                 result.append(list(lines, index: &i, marker: marker, depth: depth))
                 continue
             }
-            if s.contains(124), i < end, let alignment = Self.tableAlignment(lines[i].trimmed),
+            if options.contains(.tables), s.count > 1, i < end, s.contains(124) || lines[i].contains(11) || lines[i].contains(12), let alignment = Self.tableAlignment(lines[i].trimmed),
                 Self.cells(s).count == alignment.count
             {
                 flush()
                 i += 1
                 var rows = [Bytes]()
-                while i < end && lines[i].contains(124) {
+                while i < end && !lines[i].trimmed.isEmpty && (lines[i].contains(124) || !Self.interrupts(lines[i])) {
                     rows.append(lines[i].trimmed)
                     i += 1
                 }
