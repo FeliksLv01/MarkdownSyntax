@@ -18,6 +18,7 @@ struct InlineParser {
         let autoLinks =
             depth == 0 && options.contains(.autolinks)
             && (input.contains(64) || input.contains(58) || input.contains(46))
+        var candidates = AutolinkScanner()
         var delimiters = Delimiters()
         var i = input.startIndex
         // Build lookahead only on first use, starting at the current token.
@@ -67,7 +68,8 @@ struct InlineParser {
             }
             if autoLinks,
                 i == input.startIndex || [32, 9, 10, 40, 47, 58, 42, 126, 95, 34, 39].contains(input[i - 1]),
-                let (node, n) = HTML.autolink(input[i...])
+                let candidate = candidates.token(input, at: i),
+                let (node, n) = HTML.autolink(candidate)
             {
                 emit(node, through: i + n)
                 continue

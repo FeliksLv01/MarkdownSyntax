@@ -40,6 +40,40 @@ extension UInt8 {
     }
 }
 
+/// Multiple word boundaries (e.g. slashes) can occur inside one token.
+/// Scan to the end once and give the regex only the relevant UTF-8 slice.
+struct AutolinkScanner {
+    private var end = 0
+    private var lastAt = -1
+
+    mutating func token(_ input: Bytes, at i: Int) -> Bytes? {
+        if i >= end {
+            end = i
+            while end < input.endIndex {
+                let byte = input[end]
+                if byte == 32 || byte == 60 || (9 ... 13).contains(byte) { break }
+                if byte == 64 { lastAt = end }
+                end += 1
+            }
+        }
+        // The shortest valid email (a@b.c) or www. link takes five bytes.
+        guard end - i >= 5 else { return nil }
+        if lastAt <= i {
+            // Without @ only HTTP(S), FTP and www. can start a match.
+            let first = input[i] | 0x20
+            let second = input[i + 1] | 0x20
+            switch (first, second) {
+            case (UInt8(ascii: "h"), UInt8(ascii: "t")),
+                (UInt8(ascii: "f"), UInt8(ascii: "t")),
+                (UInt8(ascii: "w"), UInt8(ascii: "w")):
+                break
+            default: return nil
+            }
+        }
+        return input[i ..< end]
+    }
+}
+
 enum HTML {
     static let tag = #"(?:</[a-zA-Z][a-zA-Z0-9-]*\s*>|<[a-zA-Z][a-zA-Z0-9-]*(?:\s+[a-zA-Z_:][a-zA-Z0-9_.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*/?>)"#
     static let html = try! NSRegularExpression(pattern: tag + #"|<!--(?:-?>|[\s\S]*?-->)|<\?[\s\S]*?\?>|<![A-Za-z]+[^>]*>|<!\[CDATA\[[\s\S]*?\]\]>"#)
@@ -55,13 +89,33 @@ enum HTML {
     }
 
     static func angle(_ bytes: Bytes) -> (MarkdownInline, Int)? {
-        let text = bytes.string
+        // Comments, declarations and processing instructions have their own
+        // terminators. Ordinary tags and angle links usually end at the first >.
+        if bytes.begins("<!") || bytes.begins("<?") {
+            guard let raw = match(html, bytes.string) else { return nil }
+            return (.html(raw), raw.utf8.count)
+        }
+        guard let stop = bytes.dropFirst().firstIndex(where: { $0 == 60 || $0 == 62 }) else { return nil }
+        let prefix = bytes[...stop]
+        if bytes[stop] == 62 {
+            let name = prefix.dropFirst(prefix.begins("</") ? 2 : 1).dropLast()
+            if let first = name.first, (97 ... 122).contains(first | 32),
+                name.allSatisfy({ (97 ... 122).contains($0 | 32) || (48 ... 57).contains($0) || $0 == 45 })
+            {
+                return (.html(prefix.string), prefix.count)
+            }
+        }
+        let text = prefix.string
         if let token = match(uri, text) ?? match(mail, text) {
             let label = String(token.dropFirst().dropLast())
             let link = label.contains(":") ? label : "mailto:" + label
             return (.link(.init(url: link), label: [.text(label)]), token.utf8.count)
         }
-        guard let raw = match(html, text) else { return nil }
+        if let raw = match(html, text) { return (.html(raw), raw.utf8.count) }
+        // A quoted attribute can span the first angle bracket.
+        guard prefix.endIndex < bytes.endIndex, prefix.contains(34) || prefix.contains(39),
+            let raw = match(html, bytes.string)
+        else { return nil }
         return (.html(raw), raw.utf8.count)
     }
 

@@ -35,11 +35,21 @@ enum Outline {
             if lines.count == 1 {
                 result = parser.parse(lines[0].trimmed)
             } else {
-                let joined = lines.enumerated().map { n, line in
-                    let spaces = n + 1 < lines.count ? String(repeating: " ", count: line.reversed().prefix { $0 == 32 }.count) : ""
-                    return line.trimmed.string + spaces
-                }.joined(separator: "\n")
-                result = parser.parse(Array(joined.utf8)[...])
+                // Preserve trailing spaces before a newline for hard breaks.
+                // Work in UTF-8 until the inline parser emits actual text nodes.
+                var joined = [UInt8]()
+                joined.reserveCapacity(lines.reduce(0) { $0 + $1.count + 1 })
+                for (n, line) in lines.enumerated() {
+                    joined.append(contentsOf: line.trimmed)
+                    if n + 1 < lines.count {
+                        if line.last == 32 {
+                            let count = line.reversed().prefix { $0 == 32 }.count
+                            joined.append(contentsOf: repeatElement(32, count: count))
+                        }
+                        joined.append(10)
+                    }
+                }
+                result = parser.parse(joined[...])
             }
             if let level { return .heading(level: level, content: result) }
             return .paragraph(result)

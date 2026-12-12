@@ -3,20 +3,20 @@ import Markdown
 import MarkdownSyntax
 
 enum Engine: String {
-    case native, upstream, upstreamNoSourcePos
+    case native, nativeAutolinks, upstream, upstreamNoSourcePos
 
     @inline(never)
     func parse(_ text: String) -> Int {
         switch self {
         case .native: return MarkdownDocument(parsing: text).blocks.count
+        case .nativeAutolinks: return MarkdownDocument(parsing: text, options: [.standard, .autolinks]).blocks.count
         case .upstream: return Document(parsing: text).childCount
         case .upstreamNoSourcePos: return Document(parsing: text, options: [.disableSourcePosOpts]).childCount
         }
     }
 }
 
-func measure(_ name: String, _ text: String, nativeOnly: Bool = false) {
-    let engines: [Engine] = nativeOnly ? [.native] : [.native, .upstream, .upstreamNoSourcePos]
+func measure(_ name: String, _ text: String, engines: [Engine] = [.native, .upstream, .upstreamNoSourcePos]) {
     let clock = ContinuousClock()
     var samples = Array(repeating: [Double](), count: engines.count)
     let counts = engines.map { $0.parse(text) }
@@ -71,8 +71,18 @@ let article = #"""
 
 
     """#
-let spec = try String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8)
 print("case,bytes,parser,top_level_blocks,median_ms,p95_ms,MiB_per_s")
+if CommandLine.arguments.contains("--focused") {
+    // Pin these inputs so an older checkout can be measured with the same harness.
+    let prose = repeated("Some short words in a paragraph ", kib: 128)
+    measure("autolink-miss", prose + "end.", engines: [.nativeAutolinks])
+    measure("autolink-end", prose + "https://example.org", engines: [.nativeAutolinks])
+    measure("inline-html", repeated("<b>example</b> ", kib: 128), engines: [.native])
+    measure("soft-breaks", repeated("Some short words in a paragraph\n", kib: 128), engines: [.native])
+    measure("unmatched", String(repeating: "*a ", count: 256) + repeated("b_ ", kib: 128), engines: [.native])
+    exit(0)
+}
+let spec = try String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8)
 for size in [64, 256, 1024, 4096] {
     measure("mixed-\(size)", repeated(article, kib: size))
 }
@@ -94,4 +104,4 @@ measure(
         $$
 
 
-        """#, kib: 256), nativeOnly: true)
+        """#, kib: 256), engines: [.native])

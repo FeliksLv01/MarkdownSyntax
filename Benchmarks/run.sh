@@ -14,4 +14,4 @@ prepare.upstream("swift-markdown", "25cb61d3482054b09ae76ca4f281b1bfe7fe5a43")
 PY
 export SWIFTCI_USE_LOCAL_DEPS=1
 swift build --package-path Benchmarks -c release >&2
-Benchmarks/.build/release/Benchmark Benchmarks/.build/upstream/cmark/test/spec.txt
+Benchmarks/.build/release/Benchmark Benchmarks/.build/upstream/cmark/test/spec.txt "$@"

@@ -9,6 +9,10 @@ struct Delimiters {
         var remaining: Int
     }
     var stack = [Run]()
+    // A repeated closer cannot match a prefix that already failed under
+    // the same flanking and length rules. Clear the hint whenever we pop.
+    private var miss: (byte: UInt8, opens: Bool, width: Int, count: Int)?
+
     var quotes = [UInt8: Int]()
     var nodes = [MarkdownInline]()
 
@@ -67,13 +71,24 @@ struct Delimiters {
             return
         }
         var remaining = width
-        while closes && remaining > 0,
-            let match = stack.lastIndex(where: { opener in
-                if opener.byte != b { return false }
-                if b == 126 { return opener.length == width }
-                return !((opens || opener.canClose) && (opener.length + width) % 3 == 0 && (opener.length % 3 != 0 || width % 3 != 0))
-            })
-        {
+        while closes && remaining > 0 && !stack.isEmpty {
+            let lower: Int
+            if let miss, miss.byte == b, miss.opens == opens, miss.width == width {
+                lower = miss.count
+            } else {
+                lower = 0
+            }
+            guard
+                let match = stack[lower...].lastIndex(where: { opener in
+                    if opener.byte != b { return false }
+                    if b == 126 { return opener.length == width }
+                    return !((opens || opener.canClose) && (opener.length + width) % 3 == 0 && (opener.length % 3 != 0 || width % 3 != 0))
+                })
+            else {
+                miss = (b, opens, width, stack.count)
+                break
+            }
+            miss = nil
             var opener = stack[match]
             let used = min(opener.remaining, remaining, 2)
             let content = Self.joined(nodes[(opener.index + 1)...])
