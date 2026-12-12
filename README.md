@@ -1,88 +1,86 @@
 # MarkdownSyntax
 
-A standalone Markdown parser written in Swift. It produces a typed syntax tree for analysis, rendering and incremental consumers. The package uses Foundation and has no external dependencies.
+English · [简体中文](README.zh-CN.md)   |   [Guide](Docs/Guide.md) · [Example](Examples/Sources/Inspect/main.swift) · [Benchmark](Benchmarks/README.md) · [Compatibility](Compatibility/README.md)
 
-The API and Markdown dialect are experimental. The package requires Swift tools 6.0 or later.
+A pure Swift Markdown parser for apps, command-line tools and servers. Parse a complete document or append text as it arrives. Both paths produce the same typed syntax tree.
 
-## Local installation
+- **Swift 6.0+ · Foundation** with no external packages, C targets or UI dependencies.
+- **Typed nodes** for headings, lists, tables, tasks, links, code and LaTeX math.
+- **Append-only updates** tell you which top-level blocks to replace.
 
-With the library next to your package, add `.package(path: "../MarkdownSyntax")` to your package dependencies and `.product(name: "MarkdownSyntax", package: "MarkdownSyntax")` to a target.
+## Try it
 
-## Parse a document
+From a local checkout, run the [Inspect example](Examples/Sources/Inspect/main.swift). The first command streams five chunks and checks the result against a full parse. The second reads a UTF-8 file.
+
+```sh
+swift run --package-path Examples Inspect
+swift run --package-path Examples Inspect README.md
+```
+
+## Install with Swift Package Manager
+
+Place this checkout next to your package. Add the dependency to your manifest and the product to the target that imports it. The [example manifest](Examples/Package.swift) shows the complete setup with a parent directory path.
+
+```swift
+// Package.dependencies
+.package(path: "../MarkdownSyntax")
+
+// Target.dependencies
+.product(name: "MarkdownSyntax", package: "MarkdownSyntax")
+```
+
+## Read a syntax tree
 
 ```swift
 import MarkdownSyntax
 
 let document = MarkdownDocument(parsing: #"""
-# Example
+# Physics
 
-Energy \(E = mc^2\).
+Energy is \(E = mc^2\).
 
 $$
-\frac{1}{2}
+F = ma
 $$
 """#)
 
 for block in document.blocks {
-    if case let .heading(level, content) = block {
-        print(level, content)
+    switch block {
+    case .heading(let level, _): print("H\(level)")
+    case .math(let formula): print(formula)
+    default: break
     }
 }
 ```
 
-`MarkdownBlock` and `MarkdownInline` are value types with associated values. A list item owns its child blocks. Paragraphs, headings and table cells own inline content. A code block carries its language, source and closing state. Inline and display math store LaTeX without the delimiters. A single dollar sign stays literal.
-
-## Walk a tree
-
-```swift
-struct Links: MarkdownWalker {
-    var urls: [String] = []
-
-    mutating func visit(_ inline: MarkdownInline) {
-        if case let .link(target, _) = inline { urls.append(target.url) }
-        descend(into: inline)
-    }
-}
-
-var links = Links()
-links.walk(MarkdownDocument(parsing: "[Example](https://example.org)"))
-print(links.urls)
-```
-
-The walker visits children in source order. Skip `descend(into:)` to skip a subtree.
-
-## Append text
-
-```swift
-var stream = MarkdownStream()
-var snapshot = MarkdownDocument()
-for delta in ["# Title\n\n", "[label][id]\n\n", "[id]: https://example.org"] {
-    let change = stream.append(delta)
-    change.apply(to: &snapshot)
-}
-```
-
-Use one stream per document and apply updates in order to its matching snapshot. Each update replaces the suffix starting at `replaceFrom` with `blocks`. An adapter can map only those new blocks. An earlier block can change when a reference definition arrives. For arbitrary edits, start a new stream or parse the complete string.
-
-## Implementation and limits
-
-1. `BlockReader` scans UTF-8 lines into a temporary outline, records reference definitions and identifies a reusable prefix. Fences, lists and pending display math can keep that prefix open.
-2. `InlineParser` resolves inline content against the document's definitions. Temporary byte slices stay inside the parse. The public tree owns its strings.
-3. `MarkdownStream` retains the source for invalidation and asks the same block reader to parse the mutable suffix. Documents containing reference definitions fall back to full parsing. Long single paragraphs may also require a full pass per append.
-
-## Dialects
-
-Use `MarkdownDocument(parsing: source, options: [])` for the CommonMark baseline.
-The default `.standard` enables smart punctuation, tables, task items, double-tilde strikethrough, symbol links and math. Math uses `\(...\)` inline and standalone `$$...$$` or `\[...\]` blocks. Other options include autolinks, single-tilde strikethrough, footnotes, custom attributes, inline-only parsing and whitespace preservation.
-
-Ordinary parses limit nested containers and inline recursion. Use `.extendedNesting` only on a dedicated thread with enough stack for traversal and destruction. The public tree has no source ranges or renderer. Treat HTML and link destinations as untrusted data.
-
-## Platforms and tests
-
-The SwiftPM library imports only Foundation beyond the Swift standard library. It has no declared platform restriction, UI framework, C target, binary target or external package dependency. The toolchain must provide Foundation including regular expressions.
-
-Run `swift test` and `swift test -c release`. CI targets macOS, Linux and Windows. The optional [compatibility tests](Compatibility/README.md) have their own manifest and are isolated from the library.
+This prints `H1` and `F = ma`. The paragraph contains an inline `.math` node. Use a [walker](Docs/Guide.md) to find formulas and links inside nested content. The library leaves rendering to your application.
 
 ## Performance
 
-See the [Release benchmark](Benchmarks/README.md) for reproducible full-document measurements against swift-markdown.
+On an Apple M4, a **1 MiB mixed document** took **24.46 ms** with MarkdownSyntax and **99.77 ms** with swift-markdown 0.9.0. The mix includes Chinese and English prose, nested lists, tables, tasks, links and code. On a single unformatted paragraph, swift-markdown was faster.
+
+| Input | MarkdownSyntax | swift-markdown 0.9.0 | Throughput ratio¹ |
+| --- | ---: | ---: | ---: |
+| 64 KiB mixed | 1.48 ms | 6.17 ms | 4.16× |
+| 256 KiB mixed | 6.03 ms | 24.55 ms | 4.07× |
+| 1 MiB mixed | 24.46 ms | 99.77 ms | 4.08× |
+| 4 MiB mixed | 97.61 ms | 400.03 ms | 4.10× |
+| CommonMark spec text | 3.10 ms | 5.52 ms | 1.78× |
+| 256 KiB dense inline markup | 9.54 ms | 36.20 ms | 3.80× |
+| 1 MiB plain paragraph | 6.33 ms | 1.48 ms | 0.23× |
+| 256 KiB LaTeX | 4.18 ms | — | — |
+
+¹ MarkdownSyntax throughput divided by swift-markdown throughput. Times are medians of 30 single-threaded Release runs after four warm-ups on macOS 27.2.1 with Swift 6.4.2. Both APIs build and release their own trees with different metadata. Math has no equivalent baseline. See the [methodology](Benchmarks/README.md) and [CSV including P95](Benchmarks/macos-m4.csv).
+
+## Status and testing
+
+The API is experimental. Native tests have run on macOS, Linux and the iOS Simulator. iOS, Mac Catalyst, tvOS, watchOS and visionOS builds have been checked. Windows is in the CI matrix and awaits verification.
+
+The [compatibility suite](Compatibility/README.md) covers 670 CommonMark examples and runs 300 upstream Swift tests through an adapter. The public API has its own node types and omits source ranges and formatters.
+
+```sh
+swift test
+swift test -c release
+```
+
+When reporting a parsing issue, include the smallest input, options, expected tree and actual tree. For performance changes, include the machine, toolchain and benchmark CSV.

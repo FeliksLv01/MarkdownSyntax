@@ -1,5 +1,7 @@
 # Compatibility tests
 
+[Overview](../README.md) · [简体中文](README.zh-CN.md)
+
 Run `bash Compatibility/run.sh` on macOS with Swift 6.2 or later, Git, tar and Python 3. The root Swift package builds independently of these tests.
 
 `prepare.py` exports tagged 0.9.0 sources from swiftlang/swift-cmark and swiftlang/swift-markdown under the ignored `.build/compatibility` directory. It checks the pinned commit IDs. Set `SWIFT_CMARK_PATH` and `SWIFT_MARKDOWN_PATH` to use local repositories. By default it uses sibling repositories when available and clones missing ones. Changes to upstream working trees do not enter the test build.

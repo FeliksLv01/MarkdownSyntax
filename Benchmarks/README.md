@@ -1,5 +1,7 @@
 # Full-document parsing benchmark
 
+[Overview](../README.md) · [简体中文](README.zh-CN.md)
+
 Run from the repository root on macOS 13+ with Swift 6.2+, Python 3, Git and tar.
 
 ```sh
