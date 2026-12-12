@@ -1,4 +1,4 @@
-import RichMarkdownSyntax
+import MarkdownSyntax
 import XCTest
 
 final class StreamTests: XCTestCase {

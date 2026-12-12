@@ -1,4 +1,4 @@
-# RichMarkdownSyntax
+# MarkdownSyntax
 
 A standalone Markdown parser written in Swift. It produces a typed syntax tree for analysis, rendering and incremental consumers. The package uses Foundation and has no external dependencies.
 
@@ -6,12 +6,12 @@ The API and Markdown dialect are experimental. The package requires Swift tools 
 
 ## Local installation
 
-With the library next to your package, add `.package(path: "../RichMarkdownSyntax")` to your package dependencies and `.product(name: "RichMarkdownSyntax", package: "RichMarkdownSyntax")` to a target.
+With the library next to your package, add `.package(path: "../MarkdownSyntax")` to your package dependencies and `.product(name: "MarkdownSyntax", package: "MarkdownSyntax")` to a target.
 
 ## Parse a document
 
 ```swift
-import RichMarkdownSyntax
+import MarkdownSyntax
 
 let document = MarkdownDocument(parsing: #"""
 # Example

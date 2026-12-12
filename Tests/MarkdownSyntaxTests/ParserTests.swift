@@ -1,4 +1,4 @@
-import RichMarkdownSyntax
+import MarkdownSyntax
 import XCTest
 
 final class ParserTests: XCTestCase {

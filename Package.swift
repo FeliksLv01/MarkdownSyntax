@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "RichMarkdownSyntax",
-    products: [.library(name: "RichMarkdownSyntax", targets: ["RichMarkdownSyntax"])],
+    name: "MarkdownSyntax",
+    products: [.library(name: "MarkdownSyntax", targets: ["MarkdownSyntax"])],
     targets: [
-        .target(name: "RichMarkdownSyntax"),
-        .testTarget(name: "RichMarkdownSyntaxTests", dependencies: ["RichMarkdownSyntax"])
+        .target(name: "MarkdownSyntax"),
+        .testTarget(name: "MarkdownSyntaxTests", dependencies: ["MarkdownSyntax"])
     ]
 )
