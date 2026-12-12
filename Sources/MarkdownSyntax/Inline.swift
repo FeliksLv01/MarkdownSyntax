@@ -5,11 +5,25 @@ struct InlineParser {
     let attributes: [String: String]
     let options: MarkdownOptions
 
+    // Only ASCII bytes can begin inline syntax. UTF-8 continuation bytes
+    // always stay in the current text run.
+    private static let markers: [Bool] = {
+        var table = [Bool](repeating: false, count: 256)
+        for byte in "\n!\"&'*-.<[\\^_`~".utf8 { table[Int(byte)] = true }
+        return table
+    }()
+
     func parse(_ input: Bytes, depth: Int = 0) -> [MarkdownInline] {
         guard depth < 24 else { return [.text(input.string)] }
-        let index = InlineIndex(input, options: options)
+        let autoLinks =
+            depth == 0 && options.contains(.autolinks)
+            && (input.contains(64) || input.contains(58) || input.contains(46))
         var delimiters = Delimiters()
         var i = input.startIndex
+        // Build lookahead only on first use, starting at the current token.
+        // The suffix keeps the same byte indices as the input.
+        lazy var index = InlineIndex(input[i...])
+        lazy var hasAngles = input[i...].contains(62)
         var start = i
         let end = input.endIndex
         var pending = ""
@@ -35,6 +49,11 @@ struct InlineParser {
             return nil
         }
         while i < end {
+            // Bare URLs and email addresses can start with an ordinary letter.
+            if !autoLinks {
+                while i < end && !Self.markers[Int(input[i])] { i += 1 }
+                if i == end { break }
+            }
             let b = input[i]
             if b == 38, let (value, n) = input[i...].entity() {
                 pending += input[start ..< i].string + value
@@ -42,11 +61,11 @@ struct InlineParser {
                 start = i
                 continue
             }
-            if b == 60, index.hasAngles, let (node, n) = HTML.angle(input[i...]) {
+            if b == 60, hasAngles, let (node, n) = HTML.angle(input[i...]) {
                 emit(node, through: i + n)
                 continue
             }
-            if index.hasAutoLink, depth == 0,
+            if autoLinks,
                 i == input.startIndex || [32, 9, 10, 40, 47, 58, 42, 126, 95, 34, 39].contains(input[i - 1]),
                 let (node, n) = HTML.autolink(input[i...])
             {

@@ -71,18 +71,40 @@ struct BlockReader {
             let source = options.contains(.preserveWhitespace) ? bytes : bytes.normalized
             return Result(blocks: [.paragraph(parser.parse(source))], boundary: nil, hasDefinitions: false)
         }
-        let special = bytes.contains(13) || bytes.contains(0) || bytes.contains(9)
-        reader.normalized = special
-        let input = special ? bytes.normalized : bytes
-        var lines = input.split(separator: 10, omittingEmptySubsequences: false).map {
-            $0.last == 13 ? $0.dropLast() : $0
-        }
-        if input.last == 10 { lines.removeLast() }
+        let lines = reader.sourceLines()
         let outline = reader.blocks(lines[...], depth: 0)
         let parser = InlineParser(references: reader.references, attributes: reader.attributes, options: options)
         return Result(
-            blocks: outline.map { $0.resolve(parser) }, boundary: special ? nil : reader.boundary,
+            blocks: outline.map { $0.resolve(parser) }, boundary: reader.normalized ? nil : reader.boundary,
             hasDefinitions: reader.hasNotes || !reader.attributes.isEmpty || !reader.references.isEmpty)
+    }
+
+    /// Split and check for normalization in the same pass. Keep the original
+    /// indices for streaming updates unless normalization changes the bytes.
+    private mutating func sourceLines() -> [Bytes] {
+        var lines = [Bytes]()
+        var start = source.startIndex
+        var i = start
+        let end = source.endIndex
+        while i < end {
+            while i < end && source[i] > 13 { i += 1 }
+            if i == end { break }
+            switch source[i] {
+            case 10:
+                lines.append(source[start ..< i])
+                start = i + 1
+            case 0, 9, 13:
+                normalized = true
+                let input = source.normalized
+                lines = input.split(separator: 10, omittingEmptySubsequences: false)
+                if input.last == 10 { lines.removeLast() }
+                return lines
+            default: break
+            }
+            i += 1
+        }
+        if start < end { lines.append(source[start ..< end]) }
+        return lines
     }
 
     private mutating func definition(_ lines: ArraySlice<Bytes>, index i: inout Int) -> Bool {

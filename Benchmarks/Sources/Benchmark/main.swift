@@ -77,7 +77,11 @@ for size in [64, 256, 1024, 4096] {
     measure("mixed-\(size)", repeated(article, kib: size))
 }
 measure("spec", spec)
-measure("one-paragraph", repeated("长段落中穿插 English words, 数字 123 和常见标点。", kib: 1024))
+let paragraph = repeated("长段落中穿插 English words, 数字 123 和常见标点。", kib: 1024)
+measure("one-paragraph", paragraph)
+measure("late-strong", paragraph + "**end**")
+measure("late-link", paragraph + "[end](https://example.org)")
+measure("late-code", paragraph + "`end`")
 measure("inline-heavy", repeated("**粗体** 和 *斜体* [link](https://example.org) `code` ~~old~~ &amp; more\n\n", kib: 256))
 measure(
     "math",

@@ -4,13 +4,9 @@ struct InlineIndex {
     private var ahead = [Int: Int]()
     private var brackets = [Int: Int]()
     private let indexed: Bool
-    let hasAngles: Bool
-    let hasAutoLink: Bool
 
-    init(_ input: Bytes, options: MarkdownOptions) {
+    init(_ input: Bytes) {
         indexed = input.count > 1024
-        hasAngles = input.contains(62)
-        hasAutoLink = options.contains(.autolinks) && (input.contains(64) || input.contains(58) || input.contains(46))
         guard indexed else { return }
         var last = [Int: Int]()
         var i = input.startIndex
@@ -25,6 +21,7 @@ struct InlineIndex {
             }
         }
         guard input.contains(91), input.contains(93) else { return }
+        let hasAngles = input.contains(62)
         var stack = [Int]()
         i = input.startIndex
         while i < input.endIndex {
