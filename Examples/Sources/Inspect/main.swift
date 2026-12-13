@@ -38,7 +38,7 @@ if let path = CommandLine.arguments.dropFirst().first {
         "See [notes][ref] for \\(E = mc^2\\).\n\n",
         "$$\nF = ma\n",
         "$$\n\n",
-        "[ref]: https://example.org/notes\n",
+        "[ref]: https://example.org/notes\n"
     ]
     var stream = MarkdownStream()
     var snapshot = MarkdownDocument()
