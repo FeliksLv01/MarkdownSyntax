@@ -85,7 +85,7 @@ The last chunk resolves the link in the second block. The heading stays intact. 
 
 On an Apple M4, a **1 MiB mixed document** took **16.38 ms** with MarkdownSyntax and **95.20 ms** with swift-markdown 0.9.0. The mix includes Chinese and English prose, nested lists, tables, tasks, links and code. For a single 1 MiB paragraph, the difference narrowed to 1.25 ms versus 1.46 ms.
 
-| Input | MarkdownSyntax | swift-markdown 0.9.0 | Throughput ratio¹ Full-document results measured at `72c3baf` on 2026-12-13. |
+| Input | MarkdownSyntax | swift-markdown 0.9.0 | Throughput ratio¹ |
 | --- | ---: | ---: | ---: |
 | 64 KiB mixed | 0.97 ms | 5.71 ms | 5.86× |
 | 256 KiB mixed | 4.13 ms | 23.56 ms | 5.71× |
@@ -99,7 +99,7 @@ On an Apple M4, a **1 MiB mixed document** took **16.38 ms** with MarkdownSyntax
 | 256 KiB dense inline markup | 7.77 ms | 35.98 ms | 4.63× |
 | 256 KiB LaTeX | 3.21 ms | — | — |
 
-¹ MarkdownSyntax throughput divided by swift-markdown throughput. Times are medians of 30 single-threaded Release runs after four warm-ups on macOS 27.2.1 with Swift 6.4.2. Both APIs build and release their own trees with different metadata. Math has no equivalent baseline. See the [methodology](Benchmarks/README.md) and [CSV including P95](Benchmarks/macos-m4.csv).
+¹ Full-document results measured at `72c3baf` on 2026-12-13. MarkdownSyntax throughput divided by swift-markdown throughput. Times are medians of 30 single-threaded Release runs after four warm-ups on macOS 27.2.1 with Swift 6.4.2. Both APIs build and release their own trees with different metadata. Math has no equivalent baseline. See the [methodology](Benchmarks/README.md) and [CSV including P95](Benchmarks/macos-m4.csv).
 
 [Focused benchmarks](Benchmarks/README.md#focused-parser-benchmarks) cover automatic links, inline HTML, multiline paragraphs and unmatched emphasis delimiters.
 

@@ -85,7 +85,7 @@ assert(snapshot == MarkdownDocument(parsing: chunks.joined()))
 
 在 Apple M4 上解析 **1 MiB 混合文档**，MarkdownSyntax 耗时 **16.38 ms**，swift-markdown 0.9.0 耗时 **95.20 ms**。文档包含中英文段落、嵌套列表、表格、任务、链接和代码。解析 1 MiB 单段纯文本时，两者的耗时分别为 1.25 ms 和 1.46 ms。
 
-| 输入 | MarkdownSyntax | swift-markdown 0.9.0 | 吞吐量比值¹ 全文数据测于 `72c3baf`（2026-12-13）。|
+| 输入 | MarkdownSyntax | swift-markdown 0.9.0 | 吞吐量比值¹ |
 | --- | ---: | ---: | ---: |
 | 64 KiB 混合文档 | 0.97 ms | 5.71 ms | 5.86× |
 | 256 KiB 混合文档 | 4.13 ms | 23.56 ms | 5.71× |
@@ -99,7 +99,7 @@ assert(snapshot == MarkdownDocument(parsing: chunks.joined()))
 | 256 KiB 密集行内语法 | 7.77 ms | 35.98 ms | 4.63× |
 | 256 KiB LaTeX | 3.21 ms | — | — |
 
-¹ 比值为 MarkdownSyntax 吞吐量除以 swift-markdown 吞吐量。环境为 macOS 27.2.1、Swift 6.4.2、Release 单线程，预热 4 次后取 30 次的中位数。计时包括各自语法树的构建和释放，两者的元数据不同。官方库没有对应的公式节点。参见[测试方法](Benchmarks/README.zh-CN.md)和[含 P95 的 CSV](Benchmarks/macos-m4.csv)。
+¹ 全文数据测于 `72c3baf`（2026-12-13）。比值为 MarkdownSyntax 吞吐量除以 swift-markdown 吞吐量。环境为 macOS 27.2.1、Swift 6.4.2、Release 单线程，预热 4 次后取 30 次的中位数。计时包括各自语法树的构建和释放，两者的元数据不同。官方库没有对应的公式节点。参见[测试方法](Benchmarks/README.zh-CN.md)和[含 P95 的 CSV](Benchmarks/macos-m4.csv)。
 
 [专项测试](Benchmarks/README.zh-CN.md#解析器专项测试)单独测量自动链接、行内 HTML、多行段落和未配对的强调标记。
 
