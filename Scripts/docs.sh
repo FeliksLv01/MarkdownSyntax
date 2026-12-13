@@ -2,17 +2,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=.build/documentation
+# Restrict symbol extraction to the public library. Some SwiftPM versions
+# also try to export the generated package test runner.
+graphs=$(mktemp -d)
+trap 'rm -rf "$graphs"' EXIT
 mkdir -p "$out"
-swift package dump-symbol-graph --skip-synthesized-members
-# SwiftPM uses different graph directories depending on the build system.
-bin=$(swift build --show-bin-path)
-graphs="$(dirname "$bin")/symbolgraph"
-for path in "$graphs" .build/out/symbolgraph .build/*/symbolgraph; do
-    if [[ -f "$path/MarkdownSyntax.symbols.json" ]]; then
-        graphs="$path"
-        break
-    fi
-done
+xcrun swiftc -swift-version 6 -parse-as-library -module-name MarkdownSyntax \
+    -emit-module -emit-module-path "$graphs/MarkdownSyntax.swiftmodule" \
+    -emit-symbol-graph -emit-symbol-graph-dir "$graphs" \
+    -symbol-graph-minimum-access-level public -symbol-graph-skip-synthesized-members \
+    Sources/MarkdownSyntax/*.swift
 test -f "$graphs/MarkdownSyntax.symbols.json"
 xcrun docc convert Sources/MarkdownSyntax/MarkdownSyntax.docc \
     --additional-symbol-graph-dir "$graphs" \
