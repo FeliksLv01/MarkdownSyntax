@@ -4,7 +4,7 @@
 
 English · [简体中文](README.zh-CN.md)   |   [Guide](Docs/Guide.md) · [Example](Examples/Sources/Inspect/main.swift) · [Benchmark](Benchmarks/README.md) · [Compatibility](Compatibility/README.md)
 
-MarkdownSyntax is a cross-platform Markdown parser written in Swift. Parse a complete document or append text as it arrives. Both paths produce the same typed syntax tree.
+MarkdownSyntax is a pure Swift Markdown parser. Parse a complete document or append text as it arrives. Both paths produce the same typed syntax tree.
 
 - **Swift 6.0+** with Foundation as the only framework dependency. No external packages, C targets or UI frameworks.
 - **Syntax extensions** for tables, task lists, strikethrough, and LaTeX math (inline or display).

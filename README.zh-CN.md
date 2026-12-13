@@ -4,7 +4,7 @@
 
 [English](README.md) · 简体中文   |   [使用指南](Docs/Guide.zh-CN.md) · [运行示例](Examples/Sources/Inspect/main.swift) · [Benchmark](Benchmarks/README.zh-CN.md) · [兼容性](Compatibility/README.zh-CN.md)
 
-MarkdownSyntax 是跨平台的纯 Swift Markdown 解析器。它将整篇文档或逐段到达的文本解析为类型明确的语法树，适合使用 Swift 6.0+ 的客户端、命令行工具和服务端。
+MarkdownSyntax 是用纯 Swift 编写的 Markdown 解析器。你可以一次解析整篇文档，也可以随文本到达逐段追加，得到相同的类型化语法树。
 
 - **只依赖 Foundation**，无需第三方包、C 模块或 UI 框架。
 - **语法扩展**涵盖表格、任务列表、删除线和 LaTeX 行内及块级公式。
