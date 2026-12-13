@@ -1,33 +1,39 @@
 # MarkdownSyntax
 
+[![Swift CI](https://github.com/FeliksLv01/MarkdownSyntax/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/FeliksLv01/MarkdownSyntax/actions/workflows/test.yml)
+
 [English](README.md) · 简体中文   |   [使用指南](Docs/Guide.zh-CN.md) · [运行示例](Examples/Sources/Inspect/main.swift) · [Benchmark](Benchmarks/README.zh-CN.md) · [兼容性](Compatibility/README.zh-CN.md)
 
-纯 Swift Markdown 解析器，适用于客户端、命令行工具和服务端。可以一次解析整篇文档，也可以随文本到达逐段追加，两种方式使用同一套语法树。
+MarkdownSyntax 是跨平台的纯 Swift Markdown 解析器。它将整篇文档或逐段到达的文本解析为类型明确的语法树，适合使用 Swift 6.0+ 的客户端、命令行工具和服务端。
 
-- **Swift 6.0+** 除标准库外只依赖 Foundation。没有第三方包、C 语言模块或 UI 依赖。
-- **结构化节点** 覆盖标题、列表、表格、任务、链接、代码和 LaTeX 公式。
-- **流式追加** 每次返回需要替换的起始块索引和新内容。
+- **只依赖 Foundation**，无需第三方包、C 模块或 UI 框架。
+- **语法扩展**涵盖表格、任务列表、删除线和 LaTeX 行内及块级公式。
+- **流式更新**返回需要替换的起始块索引和后续内容，应用可以复用稳定的前缀。
 
 ## 快速体验
 
-在仓库根目录运行 [Inspect 示例](Examples/Sources/Inspect/main.swift)。第一条命令模拟五次追加，校验结果与全文解析一致。第二条命令读取 UTF-8 文件，可以换成你自己的路径。
+[Inspect 示例](Examples/Sources/Inspect/main.swift)默认模拟五次追加，并校验最终快照与全文解析结果一致。传入 UTF-8 文件路径即可解析自己的文档。
 
 ```sh
+git clone https://github.com/FeliksLv01/MarkdownSyntax.git
+cd MarkdownSyntax
 swift run --package-path Examples Inspect
 swift run --package-path Examples Inspect README.zh-CN.md
 ```
 
 ## 通过 Swift Package Manager 安装
 
-将仓库放在项目同级目录。在 Package.swift 中添加本地依赖，再将产品加入使用它的 target。[示例清单](Examples/Package.swift) 展示了仓库内使用上级目录路径的完整写法。
+请在 Xcode 的 **File → Add Package Dependencies** 中输入仓库地址，选择 `main` 分支和 `MarkdownSyntax` 产品。目前还没有版本标签。使用 `Package.swift` 时，分别在包和目标的依赖列表中加入以下条目。
 
 ```swift
 // Package.dependencies
-.package(path: "../MarkdownSyntax")
+.package(url: "https://github.com/FeliksLv01/MarkdownSyntax.git", branch: "main")
 
 // Target.dependencies
 .product(name: "MarkdownSyntax", package: "MarkdownSyntax")
 ```
+
+本地开发可使用路径依赖，参见[示例清单](Examples/Package.swift)。
 
 ## 读取语法树
 
@@ -54,6 +60,24 @@ for block in document.blocks {
 ```
 
 输出为 `H1` 和 `F = ma`。段落中的行内公式保存在 `MarkdownInline.math` 中。要提取嵌套内容里的公式和链接，参见[遍历示例](Docs/Guide.zh-CN.md)。渲染由应用负责。
+
+## 流式追加
+
+```swift
+import MarkdownSyntax
+
+var stream = MarkdownStream()
+var snapshot = MarkdownDocument()
+let chunks = ["# Notes\n\n", "[Read more][id]\n\n", "[id]: https://example.org"]
+
+for chunk in chunks {
+    let update = stream.append(chunk)
+    update.apply(to: &snapshot)
+}
+assert(snapshot == MarkdownDocument(parsing: chunks.joined()))
+```
+
+最后一段补上链接定义，第二个块随之更新，标题可以复用。请按顺序将每次更新应用到同一份快照。参见[流式更新指南](Docs/Guide.zh-CN.md#应用流式更新)。
 
 ## 性能基线
 

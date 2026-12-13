@@ -1,33 +1,39 @@
 # MarkdownSyntax
 
+[![Swift CI](https://github.com/FeliksLv01/MarkdownSyntax/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/FeliksLv01/MarkdownSyntax/actions/workflows/test.yml)
+
 English · [简体中文](README.zh-CN.md)   |   [Guide](Docs/Guide.md) · [Example](Examples/Sources/Inspect/main.swift) · [Benchmark](Benchmarks/README.md) · [Compatibility](Compatibility/README.md)
 
-A pure Swift Markdown parser for apps, command-line tools and servers. Parse a complete document or append text as it arrives. Both paths produce the same typed syntax tree.
+MarkdownSyntax is a cross-platform Markdown parser written in Swift. Parse a complete document or append text as it arrives. Both paths produce the same typed syntax tree.
 
-- **Swift 6.0+ · Foundation** with no external packages, C targets or UI dependencies.
-- **Typed nodes** for headings, lists, tables, tasks, links, code and LaTeX math.
-- **Append-only updates** tell you which top-level blocks to replace.
+- **Swift 6.0+** with Foundation as the only framework dependency. No external packages, C targets or UI frameworks.
+- **Syntax extensions** for tables, task lists, strikethrough, and LaTeX math (inline or display).
+- **Streaming updates** return the changed suffix of top-level blocks so your app can reuse the stable prefix.
 
 ## Try it
 
-From a local checkout, run the [Inspect example](Examples/Sources/Inspect/main.swift). The first command streams five chunks and checks the result against a full parse. The second reads a UTF-8 file.
+The [Inspect example](Examples/Sources/Inspect/main.swift) streams five chunks and checks the result against a full parse. Pass a UTF-8 file path to inspect your own document.
 
 ```sh
+git clone https://github.com/FeliksLv01/MarkdownSyntax.git
+cd MarkdownSyntax
 swift run --package-path Examples Inspect
 swift run --package-path Examples Inspect README.md
 ```
 
 ## Install with Swift Package Manager
 
-Place this checkout next to your package. Add the dependency to your manifest and the product to the target that imports it. The [example manifest](Examples/Package.swift) shows the complete setup with a parent directory path.
+In Xcode, choose **File → Add Package Dependencies**, enter the repository URL below, select the `main` branch and add the `MarkdownSyntax` product. There are no release tags yet. In `Package.swift`, add these entries to the package and target dependency lists.
 
 ```swift
 // Package.dependencies
-.package(path: "../MarkdownSyntax")
+.package(url: "https://github.com/FeliksLv01/MarkdownSyntax.git", branch: "main")
 
 // Target.dependencies
 .product(name: "MarkdownSyntax", package: "MarkdownSyntax")
 ```
+
+For local development, see the [example manifest](Examples/Package.swift) for a path dependency.
 
 ## Read a syntax tree
 
@@ -54,6 +60,24 @@ for block in document.blocks {
 ```
 
 This prints `H1` and `F = ma`. The paragraph contains an inline `.math` node. Use a [walker](Docs/Guide.md) to find formulas and links inside nested content. The library leaves rendering to your application.
+
+## Stream Markdown
+
+```swift
+import MarkdownSyntax
+
+var stream = MarkdownStream()
+var snapshot = MarkdownDocument()
+let chunks = ["# Notes\n\n", "[Read more][id]\n\n", "[id]: https://example.org"]
+
+for chunk in chunks {
+    let update = stream.append(chunk)
+    update.apply(to: &snapshot)
+}
+assert(snapshot == MarkdownDocument(parsing: chunks.joined()))
+```
+
+The last chunk resolves the link in the second block. The heading stays intact. Apply each update in order to the same snapshot. See the [streaming guide](Docs/Guide.md#apply-streaming-updates).
 
 ## Performance
 
