@@ -2,7 +2,7 @@
 
 [![Swift CI](https://github.com/FeliksLv01/MarkdownSyntax/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/FeliksLv01/MarkdownSyntax/actions/workflows/test.yml)
 
-English · [简体中文](README.zh-CN.md)   |   [Guide](Docs/Guide.md) · [Example](Examples/Sources/Inspect/main.swift) · [Benchmark](Benchmarks/README.md) · [Compatibility](Compatibility/README.md)
+English · [简体中文](README.zh-CN.md)   |   [DocC](https://felikslv01.github.io/MarkdownSyntax/documentation/markdownsyntax/) · [Guide](Docs/Guide.md) · [Example](Examples/Sources/Inspect/main.swift) · [Benchmark](Benchmarks/README.md) · [Compatibility](Compatibility/README.md)
 
 MarkdownSyntax is a pure Swift Markdown parser. Parse a complete document or append text as it arrives. Both paths produce the same typed syntax tree.
 
@@ -34,6 +34,8 @@ In Xcode, choose **File → Add Package Dependencies**, enter the repository URL
 ```
 
 For local development, see the [example manifest](Examples/Package.swift) for a path dependency.
+
+SwiftPM checks out the repository and links only the `MarkdownSyntax` library. The separate `Benchmarks` and `Compatibility` packages stay out of your app. To export just the library manifest and Swift sources, run `Scripts/archive.sh` from the repository root. It writes `.build/MarkdownSyntax.zip`.
 
 ## Read a syntax tree
 
@@ -81,21 +83,21 @@ The last chunk resolves the link in the second block. The heading stays intact. 
 
 ## Performance
 
-On an Apple M4, a **1 MiB mixed document** took **16.53 ms** with MarkdownSyntax and **98.05 ms** with swift-markdown 0.9.0. The mix includes Chinese and English prose, nested lists, tables, tasks, links and code. For a single 1 MiB paragraph, the difference narrowed to 1.28 ms versus 1.51 ms.
+On an Apple M4, a **1 MiB mixed document** took **16.38 ms** with MarkdownSyntax and **95.20 ms** with swift-markdown 0.9.0. The mix includes Chinese and English prose, nested lists, tables, tasks, links and code. For a single 1 MiB paragraph, the difference narrowed to 1.25 ms versus 1.46 ms.
 
-| Input | MarkdownSyntax | swift-markdown 0.9.0 | Throughput ratio¹ |
+| Input | MarkdownSyntax | swift-markdown 0.9.0 | Throughput ratio¹ Full-document results measured at `72c3baf` on 2026-12-13. |
 | --- | ---: | ---: | ---: |
-| 64 KiB mixed | 1.01 ms | 5.96 ms | 5.88× |
-| 256 KiB mixed | 4.10 ms | 24.09 ms | 5.88× |
-| 1 MiB mixed | 16.53 ms | 98.05 ms | 5.93× |
-| 4 MiB mixed | 66.81 ms | 390.86 ms | 5.85× |
-| CommonMark spec text | 1.87 ms | 5.34 ms | 2.85× |
-| 1 MiB plain paragraph | 1.28 ms | 1.51 ms | 1.18× |
-| 1 MiB with trailing bold text | 1.34 ms | 1.56 ms | 1.17× |
-| 1 MiB with a trailing link | 1.25 ms | 1.46 ms | 1.17× |
-| 1 MiB with trailing inline code | 1.21 ms | 1.43 ms | 1.18× |
-| 256 KiB dense inline markup | 7.70 ms | 35.52 ms | 4.61× |
-| 256 KiB LaTeX | 3.05 ms | — | — |
+| 64 KiB mixed | 0.97 ms | 5.71 ms | 5.86× |
+| 256 KiB mixed | 4.13 ms | 23.56 ms | 5.71× |
+| 1 MiB mixed | 16.38 ms | 95.20 ms | 5.81× |
+| 4 MiB mixed | 67.59 ms | 391.35 ms | 5.79× |
+| CommonMark spec text | 1.95 ms | 5.40 ms | 2.77× |
+| 1 MiB plain paragraph | 1.25 ms | 1.46 ms | 1.17× |
+| 1 MiB with trailing bold text | 1.24 ms | 1.44 ms | 1.17× |
+| 1 MiB with a trailing link | 1.24 ms | 1.46 ms | 1.18× |
+| 1 MiB with trailing inline code | 1.26 ms | 1.47 ms | 1.17× |
+| 256 KiB dense inline markup | 7.77 ms | 35.98 ms | 4.63× |
+| 256 KiB LaTeX | 3.21 ms | — | — |
 
 ¹ MarkdownSyntax throughput divided by swift-markdown throughput. Times are medians of 30 single-threaded Release runs after four warm-ups on macOS 27.2.1 with Swift 6.4.2. Both APIs build and release their own trees with different metadata. Math has no equivalent baseline. See the [methodology](Benchmarks/README.md) and [CSV including P95](Benchmarks/macos-m4.csv).
 

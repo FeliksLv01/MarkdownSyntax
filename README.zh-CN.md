@@ -2,7 +2,7 @@
 
 [![Swift CI](https://github.com/FeliksLv01/MarkdownSyntax/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/FeliksLv01/MarkdownSyntax/actions/workflows/test.yml)
 
-[English](README.md) · 简体中文   |   [使用指南](Docs/Guide.zh-CN.md) · [运行示例](Examples/Sources/Inspect/main.swift) · [Benchmark](Benchmarks/README.zh-CN.md) · [兼容性](Compatibility/README.zh-CN.md)
+[English](README.md) · 简体中文   |   [DocC](https://felikslv01.github.io/MarkdownSyntax/documentation/markdownsyntax/) · [中文文档](https://felikslv01.github.io/MarkdownSyntax/documentation/markdownsyntax/chineseguide/) · [使用指南](Docs/Guide.zh-CN.md) · [运行示例](Examples/Sources/Inspect/main.swift) · [Benchmark](Benchmarks/README.zh-CN.md) · [兼容性](Compatibility/README.zh-CN.md)
 
 MarkdownSyntax 是用纯 Swift 编写的 Markdown 解析器。你可以一次解析整篇文档，也可以随文本到达逐段追加，得到相同的类型化语法树。
 
@@ -34,6 +34,8 @@ swift run --package-path Examples Inspect README.zh-CN.md
 ```
 
 本地开发可使用路径依赖，参见[示例清单](Examples/Package.swift)。
+
+SwiftPM 会下载仓库源码，应用只链接 `MarkdownSyntax` 库。`Benchmarks` 和 `Compatibility` 是独立的开发工具，不会编入应用。需要精简源码包时，在仓库根目录运行 `Scripts/archive.sh`，生成的 `.build/MarkdownSyntax.zip` 仅包含库清单和 Swift 源码。
 
 ## 读取语法树
 
@@ -81,21 +83,21 @@ assert(snapshot == MarkdownDocument(parsing: chunks.joined()))
 
 ## 性能基线
 
-在 Apple M4 上解析 **1 MiB 混合文档**，MarkdownSyntax 耗时 **16.53 ms**，swift-markdown 0.9.0 耗时 **98.05 ms**。文档包含中英文段落、嵌套列表、表格、任务、链接和代码。解析 1 MiB 单段纯文本时，两者的耗时分别为 1.28 ms 和 1.51 ms。
+在 Apple M4 上解析 **1 MiB 混合文档**，MarkdownSyntax 耗时 **16.38 ms**，swift-markdown 0.9.0 耗时 **95.20 ms**。文档包含中英文段落、嵌套列表、表格、任务、链接和代码。解析 1 MiB 单段纯文本时，两者的耗时分别为 1.25 ms 和 1.46 ms。
 
-| 输入 | MarkdownSyntax | swift-markdown 0.9.0 | 吞吐量比值¹ |
+| 输入 | MarkdownSyntax | swift-markdown 0.9.0 | 吞吐量比值¹ 全文数据测于 `72c3baf`（2026-12-13）。|
 | --- | ---: | ---: | ---: |
-| 64 KiB 混合文档 | 1.01 ms | 5.96 ms | 5.88× |
-| 256 KiB 混合文档 | 4.10 ms | 24.09 ms | 5.88× |
-| 1 MiB 混合文档 | 16.53 ms | 98.05 ms | 5.93× |
-| 4 MiB 混合文档 | 66.81 ms | 390.86 ms | 5.85× |
-| CommonMark 规范全文 | 1.87 ms | 5.34 ms | 2.85× |
-| 1 MiB 单段纯文本 | 1.28 ms | 1.51 ms | 1.18× |
-| 1 MiB 末尾加粗 | 1.34 ms | 1.56 ms | 1.17× |
-| 1 MiB 末尾链接 | 1.25 ms | 1.46 ms | 1.17× |
-| 1 MiB 末尾行内代码 | 1.21 ms | 1.43 ms | 1.18× |
-| 256 KiB 密集行内语法 | 7.70 ms | 35.52 ms | 4.61× |
-| 256 KiB LaTeX | 3.05 ms | — | — |
+| 64 KiB 混合文档 | 0.97 ms | 5.71 ms | 5.86× |
+| 256 KiB 混合文档 | 4.13 ms | 23.56 ms | 5.71× |
+| 1 MiB 混合文档 | 16.38 ms | 95.20 ms | 5.81× |
+| 4 MiB 混合文档 | 67.59 ms | 391.35 ms | 5.79× |
+| CommonMark 规范全文 | 1.95 ms | 5.40 ms | 2.77× |
+| 1 MiB 单段纯文本 | 1.25 ms | 1.46 ms | 1.17× |
+| 1 MiB 末尾加粗 | 1.24 ms | 1.44 ms | 1.17× |
+| 1 MiB 末尾链接 | 1.24 ms | 1.46 ms | 1.18× |
+| 1 MiB 末尾行内代码 | 1.26 ms | 1.47 ms | 1.17× |
+| 256 KiB 密集行内语法 | 7.77 ms | 35.98 ms | 4.63× |
+| 256 KiB LaTeX | 3.21 ms | — | — |
 
 ¹ 比值为 MarkdownSyntax 吞吐量除以 swift-markdown 吞吐量。环境为 macOS 27.2.1、Swift 6.4.2、Release 单线程，预热 4 次后取 30 次的中位数。计时包括各自语法树的构建和释放，两者的元数据不同。官方库没有对应的公式节点。参见[测试方法](Benchmarks/README.zh-CN.md)和[含 P95 的 CSV](Benchmarks/macos-m4.csv)。
 

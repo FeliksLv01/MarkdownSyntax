@@ -17,7 +17,7 @@ This standalone Release executable compares the public document constructors. Th
 
 ## Baseline
 
-[Apple M4 results](macos-m4.csv) were collected on macOS 27.2.1 arm64 with Apple Swift 6.4.2, using MarkdownSyntax revision 0b22c2b. Use the same machine and power settings for regression comparisons.
+[Apple M4 results](macos-m4.csv) were collected on macOS 27.2.1 arm64 with Apple Swift 6.4.2, using MarkdownSyntax revision 72c3baf. Use the same machine and power settings for regression comparisons.
 
 ## Focused parser benchmarks
 

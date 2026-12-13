@@ -17,7 +17,7 @@ Benchmarks/run.sh > /tmp/markdown.csv
 - `native` 和 `upstream` 使用各自默认配置，`upstreamNoSourcePos` 额外设置官方的 `.disableSourcePosOpts`。两个库生成的语法树和元数据不同。顶层块数量只能做初步检查，不能证明语义一致。结果反映公开 API 的总开销，无法单独衡量底层 C 解析器。
 - `mixed` 重复中英文混排的完整章节，含标题、引用、任务、嵌套列表、表格、代码围栏和行内标记，大小向下取整到完整章节。`spec` 将上游 `test/spec.txt` 作为一整篇文档解析。`one-paragraph` 重复中英文纯文本至约 1 MiB。`late-strong`、`late-link` 和 `late-code` 分别在这段文本末尾追加加粗、链接和行内代码，用于检查解析器是否重复扫描前文。`inline-heavy` 重复行内标记密集的短段落。`math` 仅测 MarkdownSyntax，官方库缺少对应的公式节点。
 
-[基线数据](macos-m4.csv)来自 Apple M4、macOS 27.2.1 arm64、Apple Swift 6.4.2 和 MarkdownSyntax 提交 `0b22c2b`。比较改动前后的结果时，请保持机器和电源设置一致。
+[基线数据](macos-m4.csv)来自 Apple M4、macOS 27.2.1 arm64、Apple Swift 6.4.2 和 MarkdownSyntax 提交 `72c3baf`。比较改动前后的结果时，请保持机器和电源设置一致。
 
 ## 解析器专项测试
 
