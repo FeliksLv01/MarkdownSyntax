@@ -89,10 +89,14 @@ for chunk in chunks {
 assert(snapshot == MarkdownDocument(parsing: chunks.joined()))
 ```
 
-The output is `0 1`, `1 1`, then `0 2`. The last chunk turns earlier text into a link. Replace the suffix starting at `replaceFrom` with all of `change.blocks`. The index counts top-level blocks from zero. A UI can retain views before that index.
+The output is `0 1`, `1 1`, then `1 1`. The last chunk resolves the link in the second block. The heading stays intact. Replace the suffix starting at `replaceFrom` with all of `change.blocks`. The index counts top-level blocks from zero. A UI can retain views before that index.
 
 Keep one stream per document and apply each update once, in order, to its matching snapshot. A fenced code block can arrive with `isClosed == false` and change later. For edits to earlier text, start a new stream or parse the whole string.
 
 ## Parsing costs
 
-[BlockReader](../Sources/MarkdownSyntax/BlockReader.swift) scans UTF-8 lines, collects definitions and identifies a reusable prefix. [InlineParser](../Sources/MarkdownSyntax/Inline.swift) resolves inline content after block parsing so forward references can work. [MarkdownStream](../Sources/MarkdownSyntax/MarkdownDocument.swift) retains the source bytes. Long unfinished paragraphs and reference definitions can trigger full reparsing. Batch very small deltas if latency grows.
+[BlockReader](../Sources/MarkdownSyntax/BlockReader.swift) scans UTF-8 lines, collects definitions and identifies a reusable prefix. [InlineParser](../Sources/MarkdownSyntax/Inline.swift) resolves inline content after block parsing so forward references can work. [MarkdownStream](../Sources/MarkdownSyntax/MarkdownDocument.swift) can discard completed source before the first block that might reference a later definition. It caches definitions only after a safe blank line. A new definition may replay the retained suffix, including blocks with unrelated links.
+
+With `.standard` or `[]`, a simple one-line paragraph can continue by scanning only the new text. Whitespace at the end is preserved for later hard breaks. A new marker or line ending can force the current paragraph to be parsed again. Snapshots still contain the entire changed block, so appending to a shared String may copy it. This API does not guarantee constant time per chunk.
+
+See the [stream benchmark](../Benchmarks/README.md#streaming) for replay time, returned block counts and process memory.

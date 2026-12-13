@@ -17,7 +17,7 @@ This standalone Release executable compares the public document constructors. Th
 
 ## Baseline
 
-[Apple M4 results](macos-m4.csv) were collected on macOS 27.2.1 arm64 with Apple Swift 6.4.2, using MarkdownSyntax revision f018535. Use the same machine and power settings for regression comparisons.
+[Apple M4 results](macos-m4.csv) were collected on macOS 27.2.1 arm64 with Apple Swift 6.4.2, using MarkdownSyntax revision 0b22c2b. Use the same machine and power settings for regression comparisons.
 
 ## Focused parser benchmarks
 
@@ -32,3 +32,19 @@ Run `Benchmarks/run.sh --focused` to exercise five synthetic inputs of about 128
 | Unmatched emphasis delimiters | 6.461 ms | 3.142 ms | 2.06× |
 
 [Three runs on Apple M4](focused-m4.csv) used the same Release harness for both revisions. The CSV labels 4bb80b1 as `base` and f018535 as `new`. Each cell above reports the median of three run medians. To reproduce the old numbers, keep the current benchmark files and use the older library sources. The autolink cases emphasize the cost of rejecting many potential matches. The ratios apply only to the listed inputs.
+
+## Streaming
+
+Run `Benchmarks/run.sh --stream 64` on macOS. The argument is the number of Swift Characters per chunk. Each sample measures the **whole replay**, including applying updates to a snapshot. Splitting the source and checking the final tree against a fresh full parse happen outside the timer.
+
+| Workload | Chunks | Before (261b29f) | After (0b22c2b) | Peak RSS before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Long plain paragraph | 3,328 | 630.21 ms | 8.73 ms | 8.48 → 8.20 MiB |
+| Short formatted paragraphs | 2,496 | 6.17 ms | 5.57 ms | 12.78 → 12.62 MiB |
+| Late reference definition | 921 | 207.14 ms | 1.35 ms | 9.31 → 8.19 MiB |
+| Definition before repeated uses | 401 | 170.41 ms | 0.89 ms | 8.28 → 7.33 MiB |
+| Headings, tasks and inline math | 976 | 3.75 ms | 3.40 ms | 9.89 → 9.70 MiB |
+
+The [raw results](stream-m4.csv) use the same SwiftPM Release harness against each revision on Apple M4. Each workload runs in three independent processes per revision, each with one warm-up and five timed replays. The table reports medians across processes. The CSV uses `base` and `final` for the two revisions. Peak RSS from macOS `/usr/bin/time -l` includes the runtime, input, chunks, reference tree and snapshots. Small differences can reflect allocator noise.
+
+The reference cases previously rebuilt the document on every subsequent chunk. The late-definition case now returns 3,441 blocks across 921 updates, down from 576,945. The repeated-use case returns 1,408 instead of 206,272. These ratios depend on document structure, chunk size and reference placement. See the [streaming guide](../Docs/Guide.md#apply-streaming-updates) for invalidation and memory limits.

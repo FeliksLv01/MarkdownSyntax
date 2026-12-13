@@ -57,25 +57,27 @@ for block in document.blocks {
 
 ## 性能基线
 
-在 Apple M4 上解析 **1 MiB 混合文档**，MarkdownSyntax 耗时 **19.21 ms**，swift-markdown 0.9.0 耗时 **98.54 ms**。文档包含中英文段落、嵌套列表、表格、任务、链接和代码。解析 1 MiB 单段纯文本时，两者的耗时分别为 1.29 ms 和 1.52 ms。
+在 Apple M4 上解析 **1 MiB 混合文档**，MarkdownSyntax 耗时 **16.53 ms**，swift-markdown 0.9.0 耗时 **98.05 ms**。文档包含中英文段落、嵌套列表、表格、任务、链接和代码。解析 1 MiB 单段纯文本时，两者的耗时分别为 1.28 ms 和 1.51 ms。
 
 | 输入 | MarkdownSyntax | swift-markdown 0.9.0 | 吞吐量比值¹ |
 | --- | ---: | ---: | ---: |
-| 64 KiB 混合文档 | 1.20 ms | 6.17 ms | 5.16× |
-| 256 KiB 混合文档 | 4.74 ms | 24.44 ms | 5.16× |
-| 1 MiB 混合文档 | 19.21 ms | 98.54 ms | 5.13× |
-| 4 MiB 混合文档 | 77.64 ms | 395.96 ms | 5.10× |
-| CommonMark 规范全文 | 2.08 ms | 5.47 ms | 2.63× |
-| 1 MiB 单段纯文本 | 1.29 ms | 1.52 ms | 1.17× |
-| 1 MiB 末尾加粗 | 1.30 ms | 1.52 ms | 1.17× |
-| 1 MiB 末尾链接 | 1.31 ms | 1.52 ms | 1.16× |
-| 1 MiB 末尾行内代码 | 1.25 ms | 1.46 ms | 1.17× |
-| 256 KiB 密集行内语法 | 8.73 ms | 35.77 ms | 4.10× |
-| 256 KiB LaTeX | 3.41 ms | — | — |
+| 64 KiB 混合文档 | 1.01 ms | 5.96 ms | 5.88× |
+| 256 KiB 混合文档 | 4.10 ms | 24.09 ms | 5.88× |
+| 1 MiB 混合文档 | 16.53 ms | 98.05 ms | 5.93× |
+| 4 MiB 混合文档 | 66.81 ms | 390.86 ms | 5.85× |
+| CommonMark 规范全文 | 1.87 ms | 5.34 ms | 2.85× |
+| 1 MiB 单段纯文本 | 1.28 ms | 1.51 ms | 1.18× |
+| 1 MiB 末尾加粗 | 1.34 ms | 1.56 ms | 1.17× |
+| 1 MiB 末尾链接 | 1.25 ms | 1.46 ms | 1.17× |
+| 1 MiB 末尾行内代码 | 1.21 ms | 1.43 ms | 1.18× |
+| 256 KiB 密集行内语法 | 7.70 ms | 35.52 ms | 4.61× |
+| 256 KiB LaTeX | 3.05 ms | — | — |
 
 ¹ 比值为 MarkdownSyntax 吞吐量除以 swift-markdown 吞吐量。环境为 macOS 27.2.1、Swift 6.4.2、Release 单线程，预热 4 次后取 30 次的中位数。计时包括各自语法树的构建和释放，两者的元数据不同。官方库没有对应的公式节点。参见[测试方法](Benchmarks/README.zh-CN.md)和[含 P95 的 CSV](Benchmarks/macos-m4.csv)。
 
 [专项测试](Benchmarks/README.zh-CN.md#解析器专项测试)单独测量自动链接、行内 HTML、多行段落和未配对的强调标记。
+
+[流式基准](Benchmarks/README.zh-CN.md#流式解析)按每批 64 个字符测量从首次追加到最终快照的总耗时。单段长纯文本的 3,328 次更新合计 8.73 ms，标题、任务和公式混排的 976 次更新合计 3.40 ms。
 
 ## 项目状态与测试
 
