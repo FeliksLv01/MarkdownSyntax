@@ -9,6 +9,7 @@ let package = Package(
         .package(name: "swift-markdown", path: ".build/upstream/swift-markdown-source")
     ],
     targets: [
+        .executableTarget(name: "StreamBenchmark", dependencies: [.product(name: "MarkdownSyntax", package: "MarkdownSyntax")]),
         .executableTarget(
             name: "Benchmark",
             dependencies: [

@@ -7,7 +7,7 @@ struct InlineParser {
 
     // Only ASCII bytes can begin inline syntax. UTF-8 continuation bytes
     // always stay in the current text run.
-    private static let markers: [Bool] = {
+    static let markers: [Bool] = {
         var table = [Bool](repeating: false, count: 256)
         for byte in "\n!\"&'*-.<[\\^_`~".utf8 { table[Int(byte)] = true }
         return table
@@ -181,7 +181,7 @@ struct InlineParser {
             i += 1
         }
         flush()
-        return Delimiters.joined(delimiters.nodes[...])
+        return delimiters.resolved()
     }
 }
 

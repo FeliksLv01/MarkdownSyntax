@@ -58,15 +58,29 @@ enum Outline {
 }
 
 struct BlockReader {
-    struct Result {
-        let blocks: [MarkdownBlock]
-        let boundary: (offset: Int, count: Int)?
-        let hasDefinitions: Bool
+    struct Definitions: Sendable {
+        var references: [String: MarkdownDestination] = [:]
+        var attributes: [String: String] = [:]
+        var count: Int { references.count + attributes.count }
     }
 
-    private var references: [String: MarkdownDestination] = [:]
-    private var attributes: [String: String] = [:]
-    private var boundary: (offset: Int, count: Int)?
+    struct Boundary {
+        let offset: Int
+        let count: Int
+    }
+
+    struct Result {
+        let blocks: [MarkdownBlock]
+        let boundary: Boundary?
+        let discardable: Boundary?
+        let definitions: Definitions
+    }
+
+    private var definitions: Definitions
+    private var boundaryDefinitionCount = 0
+    private var boundary: Boundary?
+    private var discardable: Boundary?
+    private var trackPrefix = false
     private var hasNotes = false
     private var pendingMath = false
     private var normalized = false
@@ -74,19 +88,23 @@ struct BlockReader {
     let options: MarkdownOptions
     var depthLimit: Int { options.contains(.extendedNesting) ? 1024 : 24 }
 
-    static func read(_ bytes: Bytes, options: MarkdownOptions) -> Result {
-        var reader = BlockReader(source: bytes, options: options)
+    static func read(_ bytes: Bytes, options: MarkdownOptions, definitions: Definitions = Definitions(), trackPrefix: Bool = false) -> Result {
+        var reader = BlockReader(definitions: definitions, source: bytes, options: options)
         if !options.intersection([.inlineOnly, .preserveWhitespace]).isEmpty {
             let parser = InlineParser(references: [:], attributes: [:], options: options)
             let source = options.contains(.preserveWhitespace) ? bytes : bytes.normalized
-            return Result(blocks: [.paragraph(parser.parse(source))], boundary: nil, hasDefinitions: false)
+            return Result(blocks: [.paragraph(parser.parse(source))], boundary: nil, discardable: nil, definitions: definitions)
         }
+        reader.trackPrefix = trackPrefix
         let lines = reader.sourceLines()
         let outline = reader.blocks(lines[...], depth: 0)
-        let parser = InlineParser(references: reader.references, attributes: reader.attributes, options: options)
+        let parser = InlineParser(references: reader.definitions.references, attributes: reader.definitions.attributes, options: options)
+        // Never cache a partial definition. Its destination or title may still
+        // change as the next chunk arrives, or the whole definition can disappear.
+        let stable = !reader.normalized && !reader.hasNotes && reader.boundaryDefinitionCount == reader.definitions.count
         return Result(
-            blocks: outline.map { $0.resolve(parser) }, boundary: reader.normalized ? nil : reader.boundary,
-            hasDefinitions: reader.hasNotes || !reader.attributes.isEmpty || !reader.references.isEmpty)
+            blocks: outline.map { $0.resolve(parser) }, boundary: stable ? reader.boundary : nil,
+            discardable: stable ? reader.discardable : nil, definitions: reader.definitions)
     }
 
     /// Split and check for normalization in the same pass. Keep the original
@@ -155,7 +173,7 @@ struct BlockReader {
             }
         }
         guard let target = valid else { return false }
-        if references[key] == nil { references[key] = target }
+        if definitions.references[key] == nil { definitions.references[key] = target }
         i = consumed
         return true
     }
@@ -199,10 +217,20 @@ struct BlockReader {
                 // A list may still gain items across blank lines.
                 if depth == 0, !pendingMath, line.endIndex < source.endIndex, !normalized {
                     if case .list = result.last { continue }
-                    let newline = line.endIndex + (source[line.endIndex] == 13 ? 1 : 0)
-                    if newline < source.endIndex && source[newline] == 10 {
-                        boundary = (newline + 1, result.count)
+                    let next = Boundary(offset: line.endIndex + 1, count: result.count)
+                    // A later definition can only affect a block containing '['.
+                    // Retain from the preceding safe boundary, even if a single
+                    // chunk includes both the stable prefix and the first link.
+                    if trackPrefix {
+                        let start = boundary?.offset ?? source.startIndex
+                        if source[start ..< next.offset].contains(91) {
+                            trackPrefix = false
+                        } else {
+                            discardable = next
+                        }
                     }
+                    boundary = next
+                    boundaryDefinitionCount = definitions.count
                 }
                 continue
             }
@@ -246,7 +274,7 @@ struct BlockReader {
                 let close = s.firstIndex(of: 93), close > s.startIndex + 2, s[close...].begins("]:")
             {
                 let key = s[(s.startIndex + 2) ..< close].referenceKey
-                if attributes[key] == nil { attributes[key] = s[(close + 2)...].trimmed.string }
+                if definitions.attributes[key] == nil { definitions.attributes[key] = s[(close + 2)...].trimmed.string }
                 continue
             }
             if options.contains(.footnotes), depth < depthLimit, s.begins("[^"),

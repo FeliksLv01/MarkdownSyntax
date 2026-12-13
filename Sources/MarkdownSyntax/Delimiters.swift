@@ -16,7 +16,24 @@ struct Delimiters {
     var quotes = [UInt8: Int]()
     var nodes = [MarkdownInline]()
 
+    /// Most paragraphs already alternate text and markup. Pass the array
+    /// through unchanged unless literal delimiters left adjacent text nodes.
+    func resolved() -> [MarkdownInline] {
+        guard nodes.count > 1 else { return nodes }
+        var previousWasText = false
+        for node in nodes {
+            if case .text = node {
+                if previousWasText { return Self.joined(nodes[...]) }
+                previousWasText = true
+            } else {
+                previousWasText = false
+            }
+        }
+        return nodes
+    }
+
     static func joined(_ slice: ArraySlice<MarkdownInline>) -> [MarkdownInline] {
+        if slice.count == 1 { return [slice[slice.startIndex]] }
         var result = [MarkdownInline]()
         var text = ""
         for node in slice {

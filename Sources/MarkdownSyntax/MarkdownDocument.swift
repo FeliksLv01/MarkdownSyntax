@@ -19,30 +19,72 @@ public struct MarkdownStream: Sendable {
         public let blocks: [MarkdownBlock]
 
         public func apply(to document: inout MarkdownDocument) {
-            document.blocks.replaceSubrange(replaceFrom..., with: blocks)
+            if replaceFrom == 0 {
+                document.blocks = blocks
+            } else {
+                document.blocks.replaceSubrange(replaceFrom..., with: blocks)
+            }
         }
     }
 
-    // Keep source bytes because a later reference definition may affect any earlier block.
+    // source[..<offset] is retained only when a future definition might
+    // affect an earlier block. committed counts blocks, offset counts bytes.
     private var source = [UInt8]()
     private var offset = 0
     private var committed = 0
+    private var replayFrom = 0
+    private var definitions = BlockReader.Definitions()
+    private var plain = PlainParagraph()
 
     private let options: MarkdownOptions
     public init(options: MarkdownOptions = .standard) { self.options = options }
 
     public mutating func append(_ delta: String) -> Update {
+        let allowPlain = options == .standard || options.isEmpty
+        if offset == source.count && allowPlain {
+            if let text = plain.append(delta) {
+                return Update(replaceFrom: committed, blocks: [.paragraph([.text(text)])])
+            }
+            plain.drain(into: &source)
+        }
+        let previousTailCount = source.count - offset
         source.append(contentsOf: delta.utf8)
-        var result = BlockReader.read(source[offset...], options: options)
-        if result.hasDefinitions && offset > 0 {
-            committed = 0
+        var result = BlockReader.read(source[offset...], options: options, definitions: definitions, trackPrefix: offset == 0)
+        if offset > 0 && result.definitions.count != definitions.count {
+            // A new definition can change the interpretation of previous links.
+            // Rebuild from the first retained chunk, including all definitions.
+            committed = replayFrom
             offset = 0
-            result = BlockReader.read(source[...], options: options)
+            definitions = .init()
+            result = BlockReader.read(source[...], options: options, trackPrefix: true)
         }
         let update = Update(replaceFrom: committed, blocks: result.blocks)
-        if !result.hasDefinitions, let boundary = result.boundary {
-            committed += boundary.count
+        if let boundary = result.boundary {
             offset = boundary.offset
+            if let prefix = result.discardable {
+                replayFrom = committed + prefix.count
+                offset -= prefix.offset
+                // Avoid retaining a large buffer after a large initial chunk.
+                if prefix.offset > 4096 {
+                    source = Array(source[prefix.offset...])
+                } else {
+                    source.removeFirst(prefix.offset)
+                }
+            }
+            committed += boundary.count
+            definitions = result.definitions
+        }
+        // A chunk can include the end of one block and the start of another.
+        // Promote only a growing paragraph, once, instead of copying every
+        // short partial line into and out of the text accumulator.
+        let threshold = 256
+        if allowPlain, source.count - offset >= threshold,
+            previousTailCount < threshold || result.boundary != nil,
+            result.blocks.count == (result.boundary?.count ?? 0) + 1,
+            case .paragraph = result.blocks.last,
+            plain.append(String(decoding: source[offset...], as: UTF8.self)) != nil
+        {
+            source.removeLast(source.count - offset)
         }
         return update
     }

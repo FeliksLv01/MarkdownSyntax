@@ -13,5 +13,20 @@ if not link.exists():
 prepare.upstream("swift-markdown", "25cb61d3482054b09ae76ca4f281b1bfe7fe5a43")
 PY
 export SWIFTCI_USE_LOCAL_DEPS=1
-swift build --package-path Benchmarks -c release >&2
+if [[ "${1:-}" == "--stream" ]]; then
+    swift build --package-path Benchmarks -c release --product StreamBenchmark >&2
+    log=$(mktemp)
+    trap 'rm -f "$log"' EXIT
+    echo 'case,bytes,characters_per_chunk,updates,returned_blocks,median_ms,peak_rss_bytes'
+    for workload in plain paragraphs forward defined mixed; do
+        if ! row=$(/usr/bin/time -l Benchmarks/.build/release/StreamBenchmark "$workload" "${2:-64}" 2>"$log"); then
+            cat "$log" >&2
+            exit 1
+        fi
+        rss=$(awk '/maximum resident set size/{ print $1 }' "$log")
+        echo "$row,$rss"
+    done
+    exit 0
+fi
+swift build --package-path Benchmarks -c release --product Benchmark >&2
 Benchmarks/.build/release/Benchmark Benchmarks/.build/upstream/cmark/test/spec.txt "$@"
