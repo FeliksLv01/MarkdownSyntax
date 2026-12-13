@@ -3,3 +3,6 @@
 .DS_Store
 Package.resolved
 __pycache__/
+
+# Local benchmark output
+/Benchmarks/*.csv

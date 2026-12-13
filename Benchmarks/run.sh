@@ -13,6 +13,9 @@ if not link.exists():
 prepare.upstream("swift-markdown", "25cb61d3482054b09ae76ca4f281b1bfe7fe5a43")
 PY
 export SWIFTCI_USE_LOCAL_DEPS=1
+if [[ "${1:-}" == "--ios" ]]; then
+    exec Benchmarks/iOS/run.sh
+fi
 if [[ "${1:-}" == "--stream" ]]; then
     swift build --package-path Benchmarks -c release --product StreamBenchmark >&2
     log=$(mktemp)

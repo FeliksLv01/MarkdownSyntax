@@ -1,0 +1,26 @@
+name: PhoneBench
+packages:
+  MarkdownSyntax:
+    path: ../../..
+  swift-markdown:
+    path: ../upstream/swift-markdown-source
+targets:
+  PhoneBench:
+    platform: iOS
+    type: application
+    deploymentTarget: "17.0"
+    sources:
+      - ../../iOS/App.swift
+      - ../../Sources/Benchmark/Benchmark.swift
+      - ../upstream/cmark/test/spec.txt
+    dependencies:
+      - package: MarkdownSyntax
+      - package: swift-markdown
+        product: Markdown
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        SWIFT_VERSION: "5.0"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated

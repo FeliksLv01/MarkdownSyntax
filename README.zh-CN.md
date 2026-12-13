@@ -83,9 +83,29 @@ assert(snapshot == MarkdownDocument(parsing: chunks.joined()))
 
 ## 性能基线
 
-在 Apple M4 上解析 **1 MiB 混合文档**，MarkdownSyntax 耗时 **16.38 ms**，swift-markdown 0.9.0 耗时 **95.20 ms**。文档包含中英文段落、嵌套列表、表格、任务、链接和代码。解析 1 MiB 单段纯文本时，两者的耗时分别为 1.25 ms 和 1.46 ms。
+解析 **1 MiB 混合文档**时，MarkdownSyntax 在 iPhone 12 上耗时 **29.79 ms**，在 Mac M4 上耗时 **16.38 ms**。相同输入下，吞吐量分别是 swift-markdown 0.9.0 的 **6.75 倍**和 **5.81 倍**。文档包含中英文段落、嵌套列表、表格、任务、链接和代码。
 
-| 输入 | MarkdownSyntax | swift-markdown 0.9.0 | 吞吐量比值¹ |
+两台设备均使用 Release 单线程测试，每组预热 4 次后取 30 次的中位数。计时包含语法树构建和释放，不含排版和渲染。两者的语法树元数据不同，官方库没有对应的公式节点。[测试方法与复现步骤](Benchmarks/README.zh-CN.md)
+
+### iPhone 12 · A14 · iOS 27.2.1
+
+| 输入 | MarkdownSyntax | swift-markdown 0.9.0 | 吞吐量比值 |
+| --- | ---: | ---: | ---: |
+| 64 KiB 混合文档 | 1.77 ms | 11.66 ms | 6.59× |
+| 256 KiB 混合文档 | 7.01 ms | 48.02 ms | 6.85× |
+| 1 MiB 混合文档 | 29.79 ms | 201.14 ms | 6.75× |
+| 4 MiB 混合文档 | 123.69 ms | 870.52 ms | 7.04× |
+| CommonMark 规范全文 | 3.75 ms | 12.32 ms | 3.29× |
+| 1 MiB 单段纯文本 | 2.27 ms | 2.97 ms | 1.31× |
+| 1 MiB 末尾加粗 | 2.18 ms | 3.10 ms | 1.42× |
+| 1 MiB 末尾链接 | 2.24 ms | 3.28 ms | 1.46× |
+| 1 MiB 末尾行内代码 | 2.19 ms | 3.03 ms | 1.38× |
+| 256 KiB 密集行内语法 | 15.80 ms | 84.84 ms | 5.37× |
+| 256 KiB LaTeX | 6.09 ms | — | — |
+
+### Mac · Apple M4 · macOS 27.2.1
+
+| 输入 | MarkdownSyntax | swift-markdown 0.9.0 | 吞吐量比值 |
 | --- | ---: | ---: | ---: |
 | 64 KiB 混合文档 | 0.97 ms | 5.71 ms | 5.86× |
 | 256 KiB 混合文档 | 4.13 ms | 23.56 ms | 5.71× |
@@ -99,7 +119,7 @@ assert(snapshot == MarkdownDocument(parsing: chunks.joined()))
 | 256 KiB 密集行内语法 | 7.77 ms | 35.98 ms | 4.63× |
 | 256 KiB LaTeX | 3.21 ms | — | — |
 
-¹ 全文数据测于 `72c3baf`（2026-12-13）。比值为 MarkdownSyntax 吞吐量除以 swift-markdown 吞吐量。环境为 macOS 27.2.1、Swift 6.4.2、Release 单线程，预热 4 次后取 30 次的中位数。计时包括各自语法树的构建和释放，两者的元数据不同。官方库没有对应的公式节点。参见[测试方法](Benchmarks/README.zh-CN.md)和[含 P95 的 CSV](Benchmarks/macos-m4.csv)。
+### Mac 上的专项和流式测试
 
 [专项测试](Benchmarks/README.zh-CN.md#解析器专项测试)单独测量自动链接、行内 HTML、多行段落和未配对的强调标记。
 
@@ -116,4 +136,4 @@ swift test
 swift test -c release
 ```
 
-反馈解析问题时，请附最小输入、解析选项、预期和实际语法树。提交性能改动时，请附机器型号、工具链版本和基准测试 CSV。
+反馈解析问题时，请附最小输入、解析选项、预期和实际语法树。提交性能改动时，请附机器型号、工具链版本和基准测试结果。

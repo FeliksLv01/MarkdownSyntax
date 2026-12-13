@@ -83,9 +83,29 @@ The last chunk resolves the link in the second block. The heading stays intact. 
 
 ## Performance
 
-On an Apple M4, a **1 MiB mixed document** took **16.38 ms** with MarkdownSyntax and **95.20 ms** with swift-markdown 0.9.0. The mix includes Chinese and English prose, nested lists, tables, tasks, links and code. For a single 1 MiB paragraph, the difference narrowed to 1.25 ms versus 1.46 ms.
+Parsing a **1 MiB mixed document** took **29.79 ms** on iPhone 12 and **16.38 ms** on Mac M4. MarkdownSyntax achieved **6.75×** and **5.81×** the throughput of swift-markdown 0.9.0, respectively. The document mixes English and Chinese prose, nested lists, tables, tasks, links and code.
 
-| Input | MarkdownSyntax | swift-markdown 0.9.0 | Throughput ratio¹ |
+Both devices used single-threaded Release builds. Each time is the median of 30 runs after four warm-ups, including tree construction and disposal, excluding layout and rendering. The trees carry different metadata. The baseline has no equivalent math nodes. See [methodology and reproduction steps](Benchmarks/README.md).
+
+### iPhone 12 · A14 · iOS 27.2.1
+
+| Input | MarkdownSyntax | swift-markdown 0.9.0 | Throughput ratio |
+| --- | ---: | ---: | ---: |
+| 64 KiB mixed | 1.77 ms | 11.66 ms | 6.59× |
+| 256 KiB mixed | 7.01 ms | 48.02 ms | 6.85× |
+| 1 MiB mixed | 29.79 ms | 201.14 ms | 6.75× |
+| 4 MiB mixed | 123.69 ms | 870.52 ms | 7.04× |
+| CommonMark spec text | 3.75 ms | 12.32 ms | 3.29× |
+| 1 MiB plain paragraph | 2.27 ms | 2.97 ms | 1.31× |
+| 1 MiB with trailing bold text | 2.18 ms | 3.10 ms | 1.42× |
+| 1 MiB with a trailing link | 2.24 ms | 3.28 ms | 1.46× |
+| 1 MiB with trailing inline code | 2.19 ms | 3.03 ms | 1.38× |
+| 256 KiB dense inline markup | 15.80 ms | 84.84 ms | 5.37× |
+| 256 KiB LaTeX | 6.09 ms | — | — |
+
+### Mac · Apple M4 · macOS 27.2.1
+
+| Input | MarkdownSyntax | swift-markdown 0.9.0 | Throughput ratio |
 | --- | ---: | ---: | ---: |
 | 64 KiB mixed | 0.97 ms | 5.71 ms | 5.86× |
 | 256 KiB mixed | 4.13 ms | 23.56 ms | 5.71× |
@@ -99,7 +119,7 @@ On an Apple M4, a **1 MiB mixed document** took **16.38 ms** with MarkdownSyntax
 | 256 KiB dense inline markup | 7.77 ms | 35.98 ms | 4.63× |
 | 256 KiB LaTeX | 3.21 ms | — | — |
 
-¹ Full-document results measured at `72c3baf` on 2026-12-13. MarkdownSyntax throughput divided by swift-markdown throughput. Times are medians of 30 single-threaded Release runs after four warm-ups on macOS 27.2.1 with Swift 6.4.2. Both APIs build and release their own trees with different metadata. Math has no equivalent baseline. See the [methodology](Benchmarks/README.md) and [CSV including P95](Benchmarks/macos-m4.csv).
+### Focused and streaming benchmarks on Mac
 
 [Focused benchmarks](Benchmarks/README.md#focused-parser-benchmarks) cover automatic links, inline HTML, multiline paragraphs and unmatched emphasis delimiters.
 
@@ -116,4 +136,4 @@ swift test
 swift test -c release
 ```
 
-When reporting a parsing issue, include the smallest input, options, expected tree and actual tree. For performance changes, include the machine, toolchain and benchmark CSV.
+When reporting a parsing issue, include the smallest input, options, expected tree and actual tree. For performance changes, include the machine, toolchain and benchmark results.
