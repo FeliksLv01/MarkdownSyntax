@@ -4,12 +4,12 @@ Install MarkdownSyntax with Swift Package Manager and inspect a heading and a fo
 
 ## Add the package
 
-Use a Swift 6.0 or newer toolchain with Foundation. In Xcode, add the [GitHub repository](https://github.com/FeliksLv01/MarkdownSyntax) as a package dependency, select the main branch and add the MarkdownSyntax product to your target.
+Use a Swift 6.0 or newer toolchain with Foundation. In Xcode, add the [GitHub repository](https://github.com/FeliksLv01/MarkdownSyntax) as a package dependency, select version 0.1.0 or later in the 0.1 series and add the MarkdownSyntax product to your target.
 
 For a Swift package, add this dependency to the package manifest.
 
 ```swift
-.package(url: "https://github.com/FeliksLv01/MarkdownSyntax.git", branch: "main")
+.package(url: "https://github.com/FeliksLv01/MarkdownSyntax.git", .upToNextMinor(from: "0.1.0"))
 ```
 
 Add the library product to the target that will import it.

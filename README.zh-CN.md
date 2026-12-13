@@ -23,11 +23,11 @@ swift run --package-path Examples Inspect README.zh-CN.md
 
 ## 通过 Swift Package Manager 安装
 
-请在 Xcode 的 **File → Add Package Dependencies** 中输入仓库地址，选择 `main` 分支和 `MarkdownSyntax` 产品。目前还没有版本标签。使用 `Package.swift` 时，分别在包和目标的依赖列表中加入以下条目。
+请在 Xcode 的 **File → Add Package Dependencies** 中输入仓库地址，选择 `0.1.0` 起的 0.1 系列版本和 `MarkdownSyntax` 产品。使用 `Package.swift` 时，分别在包和目标的依赖列表中加入以下条目。
 
 ```swift
 // Package.dependencies
-.package(url: "https://github.com/FeliksLv01/MarkdownSyntax.git", branch: "main")
+.package(url: "https://github.com/FeliksLv01/MarkdownSyntax.git", .upToNextMinor(from: "0.1.0"))
 
 // Target.dependencies
 .product(name: "MarkdownSyntax", package: "MarkdownSyntax")
