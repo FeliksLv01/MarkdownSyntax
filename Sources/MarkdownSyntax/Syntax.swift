@@ -8,8 +8,7 @@ public enum MarkdownBlock: Sendable, Equatable {
     case quote([MarkdownBlock])
     /// Ordered lists carry the first ordinal. Unordered lists use nil.
     case list(start: Int?, items: [MarkdownListItem])
-    /// An unfinished fenced block has isClosed set to false.
-    /// A code span with its delimiters removed.
+    /// A fenced or indented code block. An unfinished fenced block has `isClosed` set to false.
     case code(language: String, source: String, isClosed: Bool)
     /// Raw HTML preserved from the source. Sanitize untrusted HTML before rendering.
     case html(String)
@@ -72,15 +71,30 @@ public struct MarkdownTable: Sendable, Equatable {
 
 /// The destination and optional title of a link or image.
 public struct MarkdownDestination: Sendable, Equatable {
+    private final class Storage: Sendable, Equatable {
+        let url: String
+        let title: String?
+
+        init(url: String, title: String?) {
+            self.url = url
+            self.title = title
+        }
+
+        static func == (lhs: Storage, rhs: Storage) -> Bool {
+            lhs === rhs || (lhs.url == rhs.url && lhs.title == rhs.title)
+        }
+    }
+
+    private let storage: Storage
+
     /// The destination string. Validate the scheme before using it to open a resource.
-    public let url: String
+    public var url: String { storage.url }
     /// The optional title supplied by the author.
-    public let title: String?
+    public var title: String? { storage.title }
 
     /// Creates a destination without checking the URL scheme.
     public init(url: String, title: String? = nil) {
-        self.url = url
-        self.title = title
+        self.storage = Storage(url: url, title: title)
     }
 }
 

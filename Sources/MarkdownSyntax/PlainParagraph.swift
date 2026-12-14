@@ -7,20 +7,20 @@ struct PlainParagraph: Sendable {
     mutating func append(_ delta: String) -> String? {
         if text.isEmpty {
             // Exclude indentation, ordered lists and all block openers.
-            guard let first = delta.utf8.first, first >= 65 else { return nil }
+            guard let first = delta.utf8.first, first >= ASCII.upperA else { return nil }
         }
-        var previous = spaces == 0 ? text.utf8.last : 32
+        var previous = spaces == 0 ? text.utf8.last : ASCII.space
         var trailing = spaces
         for byte in delta.utf8 {
             switch byte {
-            case 0, 9, 10, 13: return nil
-            case 45, 46:
+            case ASCII.nul, ASCII.tab, ASCII.lf, ASCII.cr: return nil
+            case ASCII.minus, ASCII.dot:
                 // Smart dashes and ellipses can span chunks.
                 if previous == byte { return nil }
             default:
-                if InlineParser.markers[Int(byte)] { return nil }
+                if InlineParser.isMarker(byte) { return nil }
             }
-            trailing = byte == 32 ? trailing + 1 : 0
+            trailing = byte == ASCII.space ? trailing + 1 : 0
             previous = byte
         }
         if trailing < delta.utf8.count {

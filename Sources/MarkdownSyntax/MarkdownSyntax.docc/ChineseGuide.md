@@ -4,7 +4,7 @@
 
 ## 安装和快速体验
 
-使用 Swift 6.0 或以上版本，在 Xcode 中添加 [MarkdownSyntax](https://github.com/FeliksLv01/MarkdownSyntax) 的 0.1 系列版本（从 0.1.0 开始），选择 MarkdownSyntax 产品。也可以参照[中文 README](https://github.com/FeliksLv01/MarkdownSyntax/blob/main/README.zh-CN.md) 配置 Swift Package Manager。
+使用 Swift 6.0 或以上版本，在 Xcode 中添加 [MarkdownSyntax](https://github.com/FeliksLv01/MarkdownSyntax) 的 0.2 系列版本（从 0.2.0 开始），选择 MarkdownSyntax 产品。也可以参照[中文 README](https://github.com/FeliksLv01/MarkdownSyntax/blob/main/README.zh-CN.md) 配置 Swift Package Manager。
 
 ``MarkdownDocument`` 保存完整语法树。向 ``MarkdownStream`` 追加文本时，每次更新都可以应用到同一份文档快照。
 

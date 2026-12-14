@@ -10,9 +10,10 @@ struct InlineIndex {
         guard indexed else { return }
         var last = [Int: Int]()
         var i = input.startIndex
-        while i < input.endIndex {
-            if input[i] == 96 {
-                let count = input[i...].prefix { $0 == 96 }.count
+        let end = input.endIndex
+        while i < end {
+            if input[i] == ASCII.backtick {
+                let count = input[i...].countPrefix(ASCII.backtick)
                 if let previous = last[count] { ahead[previous] = i }
                 last[count] = i
                 i += count
@@ -20,34 +21,48 @@ struct InlineIndex {
                 i += 1
             }
         }
-        guard input.contains(91), input.contains(93) else { return }
-        let hasAngles = input.contains(62)
+        guard input.contains(ASCII.lbracket), input.contains(ASCII.rbracket) else { return }
+        let hasAngles = input.contains(ASCII.gt)
         var stack = [Int]()
         i = input.startIndex
-        while i < input.endIndex {
+        while i < end {
             switch input[i] {
-            case 92:
+            case ASCII.backslash:
                 i += 2
                 continue
-            case 91: stack.append(i)
-            case 93: if let open = stack.popLast() { brackets[open] = i }
-            case 96:
-                if let close = ahead[i] { i = close }
-                i += input[i...].prefix { $0 == 96 }.count
+            case ASCII.lbracket:
+                stack.append(i)
+            case ASCII.rbracket:
+                if let open = stack.popLast() { brackets[open] = i }
+            case ASCII.backtick:
+                let width = input[i...].countPrefix(ASCII.backtick)
+                let close = ahead[i] ?? ((i > input.startIndex && input[i - 1] == ASCII.backtick) ? input[(i + width)...].codeEnd(width: width) : nil)
+                if let close {
+                    i = close + width
+                } else {
+                    i += width
+                }
                 continue
-            case 60:
+            case ASCII.lt:
                 if hasAngles, let (_, length) = HTML.angle(input[i...]) {
                     i += length
                     continue
                 }
-            default: break
+            default:
+                break
             }
             i += 1
         }
     }
 
     func codeEnd(_ input: Bytes, at i: Int, width: Int) -> Int? {
-        indexed ? ahead[i] : input[(i + width)...].codeEnd(width: width)
+        if !indexed { return input[(i + width)...].codeEnd(width: width) }
+        if let close = ahead[i] { return close }
+        // A leading escaped backtick can split a backtick run so `i` is not a run start.
+        if i > input.startIndex && input[i - 1] == ASCII.backtick {
+            return input[(i + width)...].codeEnd(width: width)
+        }
+        return nil
     }
 
     func bracket(_ input: Bytes, after i: Int) -> Int? {

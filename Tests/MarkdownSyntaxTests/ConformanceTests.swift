@@ -54,4 +54,58 @@ final class ConformanceTests: XCTestCase {
         let source = run + "x" + run
         XCTAssertEqual(MarkdownDocument(parsing: source).blocks, [.paragraph([.text(source)])])
     }
+
+    func testEscapedBacktickBeforeCodeSpanInLongParagraph() {
+        let prefix = String(repeating: "a ", count: 600)
+        let shortDoc = MarkdownDocument(parsing: #"a \``code`"#)
+        let longDoc = MarkdownDocument(parsing: prefix + #"\``code`"#)
+        XCTAssertEqual(shortDoc.blocks, [.paragraph([.text("a `"), .code("code")])])
+        XCTAssertEqual(longDoc.blocks, [.paragraph([.text(prefix + "`"), .code("code")])])
+    }
+
+    func testUnicodePunctuationFlanking() {
+        // Curly quotes (Pi/Pf) and em-dash (Pd) are Unicode punctuation per CommonMark.
+        XCTAssertEqual(
+            MarkdownDocument(parsing: "a**“hello”**b", options: []).blocks,
+            [.paragraph([.text("a**“hello”**b")])]
+        )
+        XCTAssertEqual(
+            MarkdownDocument(parsing: "—**bold**—", options: []).blocks,
+            [.paragraph([.text("—"), .strong([.text("bold")]), .text("—")])]
+        )
+    }
+
+    func testTableEscapedBackslashBeforePipeAndBlockInterruption() {
+        let md = """
+            | a | b |
+            | --- | --- |
+            | x\\\\| y |
+            # Heading | with pipe
+            """
+        let doc = MarkdownDocument(parsing: md)
+        XCTAssertEqual(doc.blocks.count, 2)
+        guard case .table(let table) = doc.blocks[0] else {
+            return XCTFail("Expected table")
+        }
+        XCTAssertEqual(table.rows, [[[.text(#"x\"#)], [.text("y")]]])
+        XCTAssertEqual(doc.blocks[1], .heading(level: 1, content: [.text("Heading | with pipe")]))
+    }
+
+    func testNestedLinkInsideAttributesDisallowed() {
+        let doc = MarkdownDocument(parsing: "[^[[inner](https://a.test)](k)](https://b.test)", options: .attributes)
+        // Outer link must not wrap an inner link inside attributes.
+        let expected = MarkdownDocument(parsing: "[^[[inner](https://a.test)](k)](https://b.test)", options: [.attributes])
+        XCTAssertEqual(doc, expected)
+        if case .paragraph(let inlines) = doc.blocks.first {
+            for inline in inlines {
+                if case .link(_, let label) = inline {
+                    XCTAssertFalse(
+                        label.contains {
+                            if case .attributes = $0 { return true }
+                            return false
+                        })
+                }
+            }
+        }
+    }
 }

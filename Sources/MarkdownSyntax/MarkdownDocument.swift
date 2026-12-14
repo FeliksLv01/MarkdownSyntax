@@ -2,17 +2,25 @@
 public struct MarkdownDocument: Sendable, Equatable {
     /// The top-level blocks in source order.
     public var blocks: [MarkdownBlock]
+    /// UTF-8 source ranges for blocks and inline constructs when parsed with ``MarkdownOptions/sourceRanges``.
+    public var sourceMap: MarkdownSourceMap?
 
-    /// Creates a document from existing blocks. Omit the argument for an empty snapshot.
-    public init(blocks: [MarkdownBlock] = []) {
+    /// Creates a document from existing blocks. Omit arguments for an empty snapshot.
+    public init(blocks: [MarkdownBlock] = [], sourceMap: MarkdownSourceMap? = nil) {
         self.blocks = blocks
+        self.sourceMap = sourceMap
     }
 
     /// Parses a complete Markdown string with the selected extensions.
     ///
     /// Pass an empty option set for the CommonMark baseline. An explicit set replaces the defaults.
     public init(parsing source: String, options: MarkdownOptions = .standard) {
-        self.blocks = BlockReader.read(Array(source.utf8)[...], options: options).blocks
+        var copy = source
+        let result = copy.withUTF8 { buffer in
+            BlockReader.read(Bytes(buffer), options: options)
+        }
+        self.blocks = result.blocks
+        self.sourceMap = result.sourceMap
     }
 }
 
@@ -24,6 +32,8 @@ public struct MarkdownStream: Sendable {
         public let replaceFrom: Int
         /// The new top-level blocks starting at ``replaceFrom``. An empty array removes the old suffix.
         public let blocks: [MarkdownBlock]
+        /// Source map entries for the replaced suffix when ``MarkdownOptions/sourceRanges`` is enabled.
+        public let sourceMap: MarkdownSourceMap?
 
         /// Applies this update to the matching snapshot.
         ///
@@ -31,8 +41,29 @@ public struct MarkdownStream: Sendable {
         public func apply(to document: inout MarkdownDocument) {
             if replaceFrom == 0 {
                 document.blocks = blocks
+                document.sourceMap = sourceMap
             } else {
                 document.blocks.replaceSubrange(replaceFrom..., with: blocks)
+                if let deltaMap = sourceMap {
+                    if var existing = document.sourceMap {
+                        let cutoff: Int
+                        if replaceFrom < existing.blockRanges.count {
+                            cutoff = existing.blockRanges[replaceFrom].lowerBound
+                        } else if let lastRange = existing.blockRanges.last {
+                            cutoff = lastRange.upperBound
+                        } else {
+                            cutoff = 0
+                        }
+                        existing.blockRanges.replaceSubrange(replaceFrom..., with: deltaMap.blockRanges)
+                        while let last = existing.spans.last, last.utf8Range.lowerBound >= cutoff {
+                            existing.spans.removeLast()
+                        }
+                        existing.spans.append(contentsOf: deltaMap.spans)
+                        document.sourceMap = existing
+                    } else {
+                        document.sourceMap = deltaMap
+                    }
+                }
             }
         }
     }
@@ -41,6 +72,7 @@ public struct MarkdownStream: Sendable {
     // affect an earlier block. committed counts blocks, offset counts bytes.
     private var source = [UInt8]()
     private var offset = 0
+    private var discardedBytes = 0
     private var committed = 0
     private var replayFrom = 0
     private var definitions = BlockReader.Definitions()
@@ -58,27 +90,39 @@ public struct MarkdownStream: Sendable {
         let allowPlain = options == .standard || options.isEmpty
         if offset == source.count && allowPlain {
             if let text = plain.append(delta) {
-                return Update(replaceFrom: committed, blocks: [.paragraph([.text(text)])])
+                return Update(replaceFrom: committed, blocks: [.paragraph([.text(text)])], sourceMap: nil)
             }
             plain.drain(into: &source)
         }
         let previousTailCount = source.count - offset
         source.append(contentsOf: delta.utf8)
-        var result = BlockReader.read(source[offset...], options: options, definitions: definitions, trackPrefix: offset == 0)
+        let base = discardedBytes
+        var result = source.withUnsafeBufferPointer { buffer in
+            BlockReader.read(
+                Bytes(buffer, start: offset, end: buffer.count),
+                options: options,
+                definitions: definitions,
+                trackPrefix: offset == 0,
+                baseOffset: base
+            )
+        }
         if offset > 0 && result.definitions.count != definitions.count {
             // A new definition can change the interpretation of previous links.
             // Rebuild from the first retained chunk, including all definitions.
             committed = replayFrom
             offset = 0
             definitions = .init()
-            result = BlockReader.read(source[...], options: options, trackPrefix: true)
+            result = source.withUnsafeBufferPointer { buffer in
+                BlockReader.read(Bytes(buffer), options: options, trackPrefix: true, baseOffset: base)
+            }
         }
-        let update = Update(replaceFrom: committed, blocks: result.blocks)
+        let update = Update(replaceFrom: committed, blocks: result.blocks, sourceMap: result.sourceMap)
         if let boundary = result.boundary {
             offset = boundary.offset
             if let prefix = result.discardable {
                 replayFrom = committed + prefix.count
                 offset -= prefix.offset
+                discardedBytes += prefix.offset
                 // Avoid retaining a large buffer after a large initial chunk.
                 if prefix.offset > 4096 {
                     source = Array(source[prefix.offset...])
