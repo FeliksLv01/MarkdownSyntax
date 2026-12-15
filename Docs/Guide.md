@@ -25,12 +25,15 @@ assert(extended.blocks == [.paragraph([.strikethrough([.text("old")])])])
 | `.strikethrough` | Double tildes. Add `.singleTilde` for single tildes. |
 | `.symbols` | Symbol links delimited by double backticks. |
 | `.math` | Inline and display LaTeX. |
+| `.cjkFriendlyEmphasis` | Use CJK punctuation rules for emphasis, strong emphasis and enabled strikethrough. |
 | `.autolinks` | Detect bare links in prose. |
 | `.footnotes` | Footnote references and definitions. |
 | `.attributes` | Custom attributes such as `^[text](color: red)`. |
 | `.inlineOnly` | Parse a single paragraph without block syntax. |
 | `.preserveWhitespace` | Parse inline syntax and retain whitespace in text nodes. |
 | `.extendedNesting` | Raises depth limits. Reserve this for a dedicated large-stack thread with trusted input. |
+
+Pass `[.standard, .cjkFriendlyEmphasis]` to enable the [CJK-friendly extension](https://github.com/tats-u/markdown-cjk-friendly/blob/d79439994e465ab32b8d476b02afd6f6501e4711/specification.md). In `前**（标题）**后`, the parenthesized title becomes strong emphasis. It can also contain inline code. Intraword underscores keep their usual restrictions.
 
 ## Read nodes
 
@@ -97,6 +100,6 @@ Keep one stream per document and apply each update once, in order, to its matchi
 
 [BlockReader](../Sources/MarkdownSyntax/BlockReader.swift) scans UTF-8 lines, collects definitions and identifies a reusable prefix. [InlineParser](../Sources/MarkdownSyntax/Inline.swift) resolves inline content after block parsing so forward references can work. [MarkdownStream](../Sources/MarkdownSyntax/MarkdownDocument.swift) can discard completed source before the first block that might reference a later definition. It caches definitions only after a safe blank line. A new definition may replay the retained suffix, including blocks with unrelated links.
 
-With `.standard` or `[]`, a simple one-line paragraph can continue by scanning only the new text. Whitespace at the end is preserved for later hard breaks. A new marker or line ending can force the current paragraph to be parsed again. Snapshots still contain the entire changed block, so appending to a shared String may copy it. This API does not guarantee constant time per chunk.
+With `.standard` or `[]`, a simple one-line paragraph can continue by scanning only the new text. Adding `.cjkFriendlyEmphasis` preserves this optimization. Whitespace at the end is preserved for later hard breaks. A new marker or line ending can force the current paragraph to be parsed again. Snapshots still contain the entire changed block, so appending to a shared String may copy it. This API does not guarantee constant time per chunk.
 
 See the [stream benchmark](../Benchmarks/README.md#streaming) for replay time, returned block counts and process memory.

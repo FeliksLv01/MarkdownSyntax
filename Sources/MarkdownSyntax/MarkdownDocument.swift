@@ -74,7 +74,9 @@ public struct MarkdownStream: Sendable {
     /// A later definition can resolve a reference in an earlier block. Always use the returned index.
     /// To change existing text, start a new stream or parse the edited document in full.
     public mutating func append(_ delta: String) -> Update {
-        let allowPlain = options == .standard || options.isEmpty
+        // PlainParagraph already stops at emphasis and strikethrough markers.
+        let plainOptions = options.subtracting(.cjkFriendlyEmphasis)
+        let allowPlain = plainOptions == .standard || plainOptions.isEmpty
         if offset == source.count && allowPlain {
             if let text = plain.append(delta) {
                 return Update(replaceFrom: committed, blocks: [.paragraph([.text(text)])], sourceMap: nil)

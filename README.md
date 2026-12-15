@@ -23,11 +23,11 @@ swift run --package-path Examples Inspect README.md
 
 ## Install with Swift Package Manager
 
-In Xcode, choose **File → Add Package Dependencies**, enter the repository URL below, select version `0.2.0` or later in the 0.2 series and add the `MarkdownSyntax` product. In `Package.swift`, add these entries to the package and target dependency lists.
+In Xcode, choose **File → Add Package Dependencies**, enter the repository URL below, select version `0.2.2` or later in the 0.2 series and add the `MarkdownSyntax` product. In `Package.swift`, add these entries to the package and target dependency lists.
 
 ```swift
 // Package.dependencies
-.package(url: "https://github.com/FeliksLv01/MarkdownSyntax.git", .upToNextMinor(from: "0.2.0"))
+.package(url: "https://github.com/FeliksLv01/MarkdownSyntax.git", .upToNextMinor(from: "0.2.2"))
 
 // Target.dependencies
 .product(name: "MarkdownSyntax", package: "MarkdownSyntax")
@@ -63,6 +63,8 @@ for block in document.blocks {
 
 This prints `H1` and `F = ma`. The paragraph contains an inline `.math` node. Use a [walker](Docs/Guide.md) to find formulas and links inside nested content. The library leaves rendering to your application.
 
+To parse `前**（标题）**后` with a bold title, pass `options: [.standard, .cjkFriendlyEmphasis]` to `MarkdownDocument` or `MarkdownStream`. This [CJK-friendly option](Docs/Guide.md#choose-a-dialect) is off by default.
+
 ## Stream Markdown
 
 ```swift
@@ -83,25 +85,25 @@ The last chunk resolves the link in the second block. The heading stays intact. 
 
 ## Performance
 
-Parsing a **1 MiB mixed document** took **15.97 ms** on iPhone 12 and **9.20 ms** on Mac M4. MarkdownSyntax achieved **11.74×** and **10.48×** the throughput of swift-markdown 0.9.0, respectively. The document mixes English and Chinese prose, nested lists, tables, tasks, links and code.
+Parsing a **1 MiB mixed document** took **16.10 ms** on iPhone 12 and **9.20 ms** on Mac M4. MarkdownSyntax achieved **11.68×** and **10.48×** the throughput of swift-markdown 0.9.0, respectively. The document mixes English and Chinese prose, nested lists, tables, tasks, links and code.
 
-Both devices used single-threaded Release builds. Each time is the median of 30 runs after four warm-ups, including tree construction and disposal, excluding layout and rendering. The trees carry different metadata. The baseline has no equivalent math nodes. See [methodology and reproduction steps](Benchmarks/README.md).
+Both devices ran single-threaded Release builds. Each round reports the median of 30 timed parses per case after four warm-ups. The iPhone 12 figures use MarkdownSyntax 0.2.1 and show the median across five rounds. Timings include tree construction and disposal and exclude layout and rendering. The trees carry different metadata. The baseline has no equivalent math nodes. See [methodology and reproduction steps](Benchmarks/README.md).
 
-### iPhone 12 · A14 · iOS 27.2.1
+### iPhone 12 · A14 · iOS 27.2
 
 | Input | MarkdownSyntax | swift-markdown 0.9.0 | Throughput ratio |
 | --- | ---: | ---: | ---: |
 | 64 KiB mixed | 1.01 ms | 11.52 ms | 11.36× |
-| 256 KiB mixed | 3.96 ms | 46.18 ms | 11.66× |
-| 1 MiB mixed | 15.97 ms | 187.44 ms | 11.74× |
-| 4 MiB mixed | 64.37 ms | 752.27 ms | 11.69× |
-| CommonMark spec text | 1.69 ms | 10.19 ms | 6.03× |
-| 1 MiB plain paragraph | 1.19 ms | 2.65 ms | 2.23× |
-| 1 MiB with trailing bold text | 1.20 ms | 2.66 ms | 2.23× |
-| 1 MiB with a trailing link | 1.20 ms | 2.71 ms | 2.25× |
-| 1 MiB with trailing inline code | 1.20 ms | 2.65 ms | 2.22× |
-| 256 KiB dense inline markup | 9.33 ms | 70.13 ms | 7.52× |
-| 256 KiB LaTeX | 2.61 ms | — | — |
+| 256 KiB mixed | 4.01 ms | 46.27 ms | 11.54× |
+| 1 MiB mixed | 16.10 ms | 188.05 ms | 11.68× |
+| 4 MiB mixed | 73.53 ms | 856.46 ms | 11.65× |
+| CommonMark spec text | 2.00 ms | 12.20 ms | 6.11× |
+| 1 MiB plain paragraph | 1.42 ms | 3.22 ms | 2.26× |
+| 1 MiB with trailing bold text | 1.42 ms | 3.04 ms | 2.14× |
+| 1 MiB with a trailing link | 1.42 ms | 3.15 ms | 2.22× |
+| 1 MiB with trailing inline code | 1.36 ms | 3.18 ms | 2.34× |
+| 256 KiB dense inline markup | 10.77 ms | 83.64 ms | 7.76× |
+| 256 KiB LaTeX | 2.97 ms | — | — |
 
 ### Mac · Apple M4 · macOS 27.2.1
 
@@ -129,7 +131,7 @@ Both devices used single-threaded Release builds. Each time is the median of 30 
 
 The API is experimental. Native tests have run on macOS, Linux and the iOS Simulator. iOS, Mac Catalyst, tvOS, watchOS and visionOS builds have been checked. CI runs on macOS and Linux.
 
-The [compatibility suite](Compatibility/README.md) covers 670 CommonMark examples and runs 300 upstream Swift tests through an adapter. The public API has its own node types and omits source ranges and formatters.
+The [compatibility suite](Compatibility/README.md) covers 670 CommonMark examples, 123 CJK-friendly snapshot checks and 653 checks for unchanged output. It also runs 300 upstream Swift tests through an adapter. The public API uses its own node types and supports optional UTF-8 source ranges via `.sourceRanges`.
 
 ```sh
 swift test

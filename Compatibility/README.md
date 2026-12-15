@@ -23,6 +23,13 @@ One extension case uses upstream's `<IGNORE>` marker. Both passes require succes
 
 The 22 upstream pathological cases run in separate release processes under the upstream timeout. This suite opts into `.extendedNesting` and a 128 MiB stack (worker thread on macOS, process stack on Linux) for deep recursive trees. These measurements apply to that configuration. Regular comparison suites run on the default stack. Two additional partial-link regressions from api_test use 50,000 repetitions and a one-second timeout.
 
+## CommonMark CJK-friendly Amendments
+
+The [amendment project](https://github.com/tats-u/markdown-cjk-friendly/tree/d79439994e465ab32b8d476b02afd6f6501e4711/testcases) supplies shared inputs. The compatibility job fetches commit `d794399` into the build cache. Set `MARKDOWN_CJK_FRIENDLY_PATH` to a local Git repository containing that commit for offline use. The tests read committed data only and require no Node.js installation.
+
+- With `.cjkFriendlyEmphasis` enabled, 123 paragraphs from six Markdown files must match the project's micromark HTML snapshots. They cover Han, kana, Hangul, symbols, supplementary characters, underscores and strikethrough.
+- The 652 CommonMark examples and the complete non-CJK GFM document must produce identical HTML with the option off and on. These controls complement the swift-cmark checks above. Failure details are written to `.build/compatibility/failures.json`.
+
 ## swift-markdown
 
 The integration package uses the original 300 XCTest cases. Its test-only manifest substitutes `Bridge.swift` for the CommonMark converter and a locked Swift counter for CAtomics. The bridge maps MarkdownSyntax nodes to upstream RawMarkup, projects source ranges and interprets table spans. The upstream Swift tree, walkers, formatters, editing, DocC and Doxygen implementations remain in use. Passing the suite measures this integration.

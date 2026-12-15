@@ -25,12 +25,15 @@ assert(extended.blocks == [.paragraph([.strikethrough([.text("old")])])])
 | `.strikethrough` | Double tildes. Add `.singleTilde` for single tildes. |
 | `.symbols` | Symbol links delimited by double backticks. |
 | `.math` | Inline and display LaTeX. |
+| `.cjkFriendlyEmphasis` | Use CJK punctuation rules for emphasis, strong emphasis and enabled strikethrough. |
 | `.autolinks` | Detect bare links in prose. |
 | `.footnotes` | Footnote references and definitions. |
 | `.attributes` | Custom attributes such as `^[text](color: red)`. |
 | `.inlineOnly` | Parse a single paragraph without block syntax. |
 | `.preserveWhitespace` | Parse inline syntax and retain whitespace in text nodes. |
 | `.extendedNesting` | Raises depth limits. Reserve this for a dedicated large-stack thread with trusted input. |
+
+Pass `[.standard, .cjkFriendlyEmphasis]` to enable the [CJK-friendly extension](https://github.com/tats-u/markdown-cjk-friendly/blob/d79439994e465ab32b8d476b02afd6f6501e4711/specification.md). In `前**（标题）**后`, the parenthesized title becomes strong emphasis. It can also contain inline code. Intraword underscores keep their usual restrictions.
 
 ## Read nodes
 

@@ -17,7 +17,11 @@ Benchmarks/run.sh > /tmp/markdown.csv
 - `native` 和 `upstream` 使用各自默认配置，`upstreamNoSourcePos` 额外设置官方的 `.disableSourcePosOpts`。两个库生成的语法树和元数据不同。顶层块数量只能做初步检查，不能证明语义一致。结果反映公开 API 的总开销，无法单独衡量底层 C 解析器。
 - `mixed` 重复中英文混排的完整章节，含标题、引用、任务、嵌套列表、表格、代码围栏和行内标记，大小向下取整到完整章节。`spec` 将上游 `test/spec.txt` 作为一整篇文档解析。`one-paragraph` 重复中英文纯文本至约 1 MiB。`late-strong`、`late-link` 和 `late-code` 分别在这段文本末尾追加加粗、链接和行内代码，用于检查解析器是否重复扫描前文。`inline-heavy` 重复行内标记密集的短段落。`math` 仅测 MarkdownSyntax，官方库缺少对应的公式节点。
 
-[全文测试结果](../README.zh-CN.md#性能基线)测于 2026-12-15。Mac 使用 Apple M4、macOS 27.2.1 和 Swift 6.4.2；iPhone 12 真机使用 A14 和 iOS 27.2.1，低电量模式关闭，测试开始和结束时热状态正常。比较不同版本时请保持设备和电源设置一致。
+[全文测试结果](../README.zh-CN.md#性能基线)测于 2026-12-15。Mac 的数据沿用 0.2.0 版记录，测试环境为 Apple M4、macOS 27.2.1 和 Swift 6.4.2。
+
+使用 Xcode 27.1 和 Swift 6.4 构建 MarkdownSyntax 0.2.1，在 iPhone 12（A14、iOS 27.2）上独立启动同一个 Release 应用 5 次。对每组输入，分别取两个解析器各自 5 轮结果的中位数。用 swift-markdown 的汇总耗时除以 MarkdownSyntax 的汇总耗时，得到吞吐量比值，再四舍五入到小数点后两位。
+
+首轮结束约 80 秒后开始第二轮，之后每轮间隔约 20 秒。4 MiB 混合文档的单轮中位耗时在 66.65 至 74.27 ms 之间。测试程序未记录低电量模式和热状态。
 
 ## iPhone 真机测试
 

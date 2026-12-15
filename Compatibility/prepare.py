@@ -6,6 +6,9 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 build = root / ".build" / "compatibility"
 
+cjk_revision = "d79439994e465ab32b8d476b02afd6f6501e4711"
+cjk_repo = Path(os.environ.get("MARKDOWN_CJK_FRIENDLY_PATH", build / "markdown-cjk-friendly"))
+
 def upstream(name, revision):
     path = Path(os.getenv(name.upper().replace("-", "_") + "_PATH", root.parent / name))
     if not path.is_dir():
@@ -23,8 +26,19 @@ def upstream(name, revision):
         if p.wait(): raise RuntimeError("git archive failed")
     return dest
 
+def prepare_cjk():
+    if "MARKDOWN_CJK_FRIENDLY_PATH" not in os.environ:
+        if not (cjk_repo / "HEAD").exists():
+            subprocess.run(["git", "init", "--bare", "-q", cjk_repo], check=True)
+        git = ["git", "--git-dir", cjk_repo]
+        if subprocess.run(git + ["cat-file", "-e", cjk_revision]).returncode:
+            subprocess.run(git + ["fetch", "--depth=1", "https://github.com/tats-u/markdown-cjk-friendly.git",
+                                  cjk_revision], check=True)
+    subprocess.run(["git", "-C", cjk_repo, "cat-file", "-e", cjk_revision + "^{commit}"], check=True)
+
 def prepare():
     build.mkdir(exist_ok=True,parents=True)
+    prepare_cjk()
     upstream("swift-cmark","08ddb528923cc1a6527e02b7a1aee9e516ca749a")
     dest = upstream("swift-markdown","25cb61d3482054b09ae76ca4f281b1bfe7fe5a43")
     for manifest in dest.glob('Package@swift-*.swift'):

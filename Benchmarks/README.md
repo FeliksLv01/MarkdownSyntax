@@ -17,7 +17,11 @@ This standalone Release executable compares the public document constructors. Th
 
 ## Baseline
 
-The [full-document results](../README.md#performance) were recorded on 2026-12-15. The Mac used Apple M4, macOS 27.2.1, and Swift 6.4.2. The physical iPhone 12 used A14 and iOS 27.2.1. Low Power Mode was off and thermal state was nominal at the start and finish. Keep device and power settings consistent across revisions.
+The [full-document results](../README.md#performance) were recorded on 2026-12-15. The Mac figures come from the 0.2.0 benchmark on Apple M4 with macOS 27.2.1 and Swift 6.4.2.
+
+We built MarkdownSyntax 0.2.1 with Xcode 27.1 and Swift 6.4 for an iPhone 12 (A14, iOS 27.2). We launched the same Release build five times. For each input and parser, the table reports the median of the five per-launch medians. We divided the aggregate swift-markdown time by the aggregate MarkdownSyntax time before rounding the ratio to two decimal places.
+
+We waited about 80 seconds after the first round and about 20 seconds between subsequent rounds. MarkdownSyntax medians for the 4 MiB mixed document ranged from 66.65 to 74.27 ms. The benchmark did not record Low Power Mode or thermal state.
 
 ## Run on iPhone
 

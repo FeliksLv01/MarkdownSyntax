@@ -23,11 +23,11 @@ swift run --package-path Examples Inspect README.zh-CN.md
 
 ## 通过 Swift Package Manager 安装
 
-请在 Xcode 的 **File → Add Package Dependencies** 中输入仓库地址，选择 `0.2.0` 起的 0.2 系列版本和 `MarkdownSyntax` 产品。使用 `Package.swift` 时，分别在包和目标的依赖列表中加入以下条目。
+请在 Xcode 的 **File → Add Package Dependencies** 中输入仓库地址，选择 `0.2.2` 起的 0.2 系列版本和 `MarkdownSyntax` 产品。使用 `Package.swift` 时，分别在包和目标的依赖列表中加入以下条目。
 
 ```swift
 // Package.dependencies
-.package(url: "https://github.com/FeliksLv01/MarkdownSyntax.git", .upToNextMinor(from: "0.2.0"))
+.package(url: "https://github.com/FeliksLv01/MarkdownSyntax.git", .upToNextMinor(from: "0.2.2"))
 
 // Target.dependencies
 .product(name: "MarkdownSyntax", package: "MarkdownSyntax")
@@ -63,6 +63,8 @@ for block in document.blocks {
 
 输出为 `H1` 和 `F = ma`。段落中的行内公式保存在 `MarkdownInline.math` 中。要提取嵌套内容里的公式和链接，参见[遍历示例](Docs/Guide.zh-CN.md)。渲染由应用负责。
 
+将 `options: [.standard, .cjkFriendlyEmphasis]` 传给 `MarkdownDocument` 或 `MarkdownStream`，即可识别 `前**（标题）**后` 中的加粗。[这项扩展](Docs/Guide.zh-CN.md#选择语法选项)默认关闭。
+
 ## 流式追加
 
 ```swift
@@ -83,25 +85,25 @@ assert(snapshot == MarkdownDocument(parsing: chunks.joined()))
 
 ## 性能基线
 
-解析 **1 MiB 混合文档**时，MarkdownSyntax 在 iPhone 12 上耗时 **15.97 ms**，在 Mac M4 上耗时 **9.20 ms**。相同输入下，吞吐量分别是 swift-markdown 0.9.0 的 **11.74 倍**和 **10.48 倍**。文档包含中英文段落、嵌套列表、表格、任务、链接和代码。
+解析 **1 MiB 混合文档**时，MarkdownSyntax 在 iPhone 12 上耗时 **16.10 ms**，在 Mac M4 上耗时 **9.20 ms**。相同输入下，吞吐量分别是 swift-markdown 0.9.0 的 **11.68 倍**和 **10.48 倍**。文档包含中英文段落、嵌套列表、表格、任务、链接和代码。
 
-两台设备均使用 Release 单线程测试，每组预热 4 次后取 30 次的中位数。计时包含语法树构建和释放，不含排版和渲染。两者的语法树元数据不同，官方库没有对应的公式节点。[测试方法与复现步骤](Benchmarks/README.zh-CN.md)
+两台设备均使用 Release 构建，单线程运行。每组预热 4 次，再计时 30 次，以中位数作为单轮结果。iPhone 12 使用 MarkdownSyntax 0.2.1，每组耗时取 5 轮结果的中位数。计时包含语法树构建和释放，不含排版和渲染。两者的语法树元数据不同，官方库没有对应的公式节点。[测试方法与复现步骤](Benchmarks/README.zh-CN.md)
 
-### iPhone 12 · A14 · iOS 27.2.1
+### iPhone 12 · A14 · iOS 27.2
 
 | 输入 | MarkdownSyntax | swift-markdown 0.9.0 | 吞吐量比值 |
 | --- | ---: | ---: | ---: |
 | 64 KiB 混合文档 | 1.01 ms | 11.52 ms | 11.36× |
-| 256 KiB 混合文档 | 3.96 ms | 46.18 ms | 11.66× |
-| 1 MiB 混合文档 | 15.97 ms | 187.44 ms | 11.74× |
-| 4 MiB 混合文档 | 64.37 ms | 752.27 ms | 11.69× |
-| CommonMark 规范全文 | 1.69 ms | 10.19 ms | 6.03× |
-| 1 MiB 单段纯文本 | 1.19 ms | 2.65 ms | 2.23× |
-| 1 MiB 末尾加粗 | 1.20 ms | 2.66 ms | 2.23× |
-| 1 MiB 末尾链接 | 1.20 ms | 2.71 ms | 2.25× |
-| 1 MiB 末尾行内代码 | 1.20 ms | 2.65 ms | 2.22× |
-| 256 KiB 密集行内语法 | 9.33 ms | 70.13 ms | 7.52× |
-| 256 KiB LaTeX | 2.61 ms | — | — |
+| 256 KiB 混合文档 | 4.01 ms | 46.27 ms | 11.54× |
+| 1 MiB 混合文档 | 16.10 ms | 188.05 ms | 11.68× |
+| 4 MiB 混合文档 | 73.53 ms | 856.46 ms | 11.65× |
+| CommonMark 规范全文 | 2.00 ms | 12.20 ms | 6.11× |
+| 1 MiB 单段纯文本 | 1.42 ms | 3.22 ms | 2.26× |
+| 1 MiB 末尾加粗 | 1.42 ms | 3.04 ms | 2.14× |
+| 1 MiB 末尾链接 | 1.42 ms | 3.15 ms | 2.22× |
+| 1 MiB 末尾行内代码 | 1.36 ms | 3.18 ms | 2.34× |
+| 256 KiB 密集行内语法 | 10.77 ms | 83.64 ms | 7.76× |
+| 256 KiB LaTeX | 2.97 ms | — | — |
 
 ### Mac · Apple M4 · macOS 27.2.1
 
@@ -129,7 +131,7 @@ assert(snapshot == MarkdownDocument(parsing: chunks.joined()))
 
 API 仍在实验阶段。已在 macOS、Linux 和 iOS 模拟器运行原生测试，已验证 iOS、Mac Catalyst、tvOS、watchOS 和 visionOS 构建。CI 持续检查 macOS 和 Linux。
 
-[兼容性测试](Compatibility/README.zh-CN.md)覆盖 670 个 CommonMark 样例，并通过适配层运行 300 项上游 Swift 测试。公开 API 使用独立节点类型，暂未提供源码范围和格式化器。
+[兼容性测试](Compatibility/README.zh-CN.md)覆盖 670 个 CommonMark 样例、123 项 CJK-friendly 快照检查和 653 项开关前后输出一致性检查，并通过适配层运行 300 项上游 Swift 测试。公开 API 使用独立节点类型，可通过 `.sourceRanges` 记录 UTF-8 源码范围。
 
 ```sh
 swift test

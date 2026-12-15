@@ -24,6 +24,13 @@
 
 22 项压力用例在独立 Release 进程中运行，沿用上游超时限制。深层嵌套测试启用 `.extendedNesting` 和 128 MiB 栈，macOS 使用工作线程，Linux 使用进程主栈。常规对照测试使用默认栈。另有两项未闭合链接回归测试，输入重复 50,000 次，超时为一秒。
 
+## CommonMark CJK-friendly Amendments
+
+兼容性测试使用[提案项目的共享用例](https://github.com/tats-u/markdown-cjk-friendly/tree/d79439994e465ab32b8d476b02afd6f6501e4711/testcases)，首次运行时将提交 `d794399` 下载到构建缓存。离线运行时，可将 `MARKDOWN_CJK_FRIENDLY_PATH` 指向包含该提交的本地 Git 仓库。测试仅读取已提交的数据，无需安装 Node.js。
+
+- 开启 `.cjkFriendlyEmphasis` 后，6 个 Markdown 文件中的 123 段输入须与上游 micromark 的 HTML 快照一致，覆盖汉字、假名、韩文、符号、增补平面字符、下划线和删除线。
+- 对 652 个 CommonMark 示例和 1 份完整的非 CJK GFM 文档，开关前后输出的 HTML 须保持一致。这组检查与上面的 swift-cmark 测试分别运行。失败详情见 `.build/compatibility/failures.json`。
+
 ## swift-markdown
 
 运行原版 300 项 XCTest。测试清单以 [Bridge.swift](Bridge.swift) 替代上游 CommonMark 转换器，用加锁的 Swift 计数器替代 CAtomic。适配层将节点转为 RawMarkup，推算源码位置并处理表格跨行跨列。文档模型、遍历器、格式化器、编辑操作、DocC 和 Doxygen 仍由上游实现。结果衡量解析器接入上游后的行为。

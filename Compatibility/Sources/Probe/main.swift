@@ -30,6 +30,7 @@ final class Probe: Decodable {
         var options: MarkdownOptions = []
         for ext in extensions {
             switch ext {
+            case "cjkFriendlyEmphasis": options.insert(.cjkFriendlyEmphasis)
             case "extendedNesting": options.insert(.extendedNesting)
             case "table": options.insert(.tables)
             case "tasklist": options.insert(.tasks)

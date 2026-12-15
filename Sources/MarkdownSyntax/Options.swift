@@ -34,6 +34,8 @@ public struct MarkdownOptions: OptionSet, Sendable {
     public static let preserveWhitespace = Self(rawValue: 4096)
     /// Record UTF-8 source byte ranges for blocks and inline constructs in ``MarkdownDocument/sourceMap``.
     public static let sourceRanges = Self(rawValue: 8192)
+    /// Applies CJK-friendly punctuation rules to emphasis, strong emphasis and enabled strikethrough.
+    public static let cjkFriendlyEmphasis = Self(rawValue: 16384)
     /// Enables smart punctuation, tables, strikethrough, tasks, symbol references and math.
     public static let standard: Self = [.smart, .tables, .strikethrough, .tasks, .symbols, .math]
 }

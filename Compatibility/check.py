@@ -1,4 +1,5 @@
 import json, subprocess, sys, re
+import cjk
 from prepare import root, build
 from collections import Counter
 
@@ -16,7 +17,7 @@ def render(items):
     return actual
 
 def main():
-    failures = []
+    failures = cjk.check(render)
     for name,flags in [('spec',[]),('regression',[]),('smart_punct',['smart']),('extensions',exts),
                        ('extensions-full-info-string',['full']),('extensions-table-prefer-style-attributes',exts+['style'])]:
         tests = get_tests(cmark/'test'/(name+'.txt'))

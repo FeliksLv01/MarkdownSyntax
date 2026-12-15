@@ -4,7 +4,7 @@
 
 ## 安装和快速体验
 
-使用 Swift 6.0 或以上版本，在 Xcode 中添加 [MarkdownSyntax](https://github.com/FeliksLv01/MarkdownSyntax) 的 0.2 系列版本（从 0.2.0 开始），选择 MarkdownSyntax 产品。也可以参照[中文 README](https://github.com/FeliksLv01/MarkdownSyntax/blob/main/README.zh-CN.md) 配置 Swift Package Manager。
+使用 Swift 6.0 或以上版本，在 Xcode 中添加 [MarkdownSyntax](https://github.com/FeliksLv01/MarkdownSyntax) 的 0.2 系列版本（从 0.2.2 开始），选择 MarkdownSyntax 产品。也可以参照[中文 README](https://github.com/FeliksLv01/MarkdownSyntax/blob/main/README.zh-CN.md) 配置 Swift Package Manager。
 
 ``MarkdownDocument`` 保存完整语法树。向 ``MarkdownStream`` 追加文本时，每次更新都可以应用到同一份文档快照。
 
@@ -31,12 +31,15 @@ assert(extended.blocks == [.paragraph([.strikethrough([.text("old")])])])
 | `.strikethrough` | 双波浪线删除线。额外启用 `.singleTilde` 可识别单波浪线。 |
 | `.symbols` | 双反引号包裹的符号链接。 |
 | `.math` | 行内与块级 LaTeX。 |
+| `.cjkFriendlyEmphasis` | 按 CJK 标点规则识别强调、加粗和已启用的删除线。 |
 | `.autolinks` | 识别正文中的裸链接。 |
 | `.footnotes` | 脚注引用和定义。 |
 | `.attributes` | 自定义属性，例如 `^[text](color: red)`。 |
 | `.inlineOnly` | 跳过块语法，按单个段落解析。 |
 | `.preserveWhitespace` | 按行内语法解析，保留文本节点中的空白和换行。 |
 | `.extendedNesting` | 放宽嵌套限制。仅在使用大栈专用线程处理可信输入时启用。 |
+
+传入 `[.standard, .cjkFriendlyEmphasis]` 可启用 [CJK-friendly 扩展](https://github.com/tats-u/markdown-cjk-friendly/blob/d79439994e465ab32b8d476b02afd6f6501e4711/specification.md)。例如，`前**（标题）**后` 中的“（标题）”会加粗，括号内也可以包含行内代码。下划线仍受词内强调限制。
 
 ## 理解节点
 
@@ -103,6 +106,6 @@ assert(snapshot == MarkdownDocument(parsing: chunks.joined()))
 
 `BlockReader` 扫描 UTF-8 行，收集定义并识别可复用的前缀。`InlineParser` 在块解析完成后处理行内内容，因此能解析先引用后定义的链接。``MarkdownStream`` 可以丢弃首个潜在引用块之前已稳定的源码。只有到达安全的空行边界后才缓存定义。新定义可能导致保留的后半段重新解析，即使其中部分链接与新定义无关。
 
-使用 `.standard` 或 `[]` 时，简单的单行段落可以只扫描新增文本。流会暂存行尾空格，以便后续识别硬换行。出现语法标记或换行时可能重新解析当前段落。快照仍返回整个变动块，共享字符串在追加时可能发生复制，因此每次追加的耗时并非恒定。
+使用 `.standard` 或 `[]` 时，简单的单行段落可以只扫描新增文本。加上 `.cjkFriendlyEmphasis` 后仍可使用这项优化。流会暂存行尾空格，以便后续识别硬换行。出现语法标记或换行时可能重新解析当前段落。快照仍返回整个变动块，共享字符串在追加时可能发生复制，因此每次追加的耗时并非恒定。
 
 [流式基准](https://github.com/FeliksLv01/MarkdownSyntax/blob/main/Benchmarks/README.zh-CN.md#流式解析)记录了整篇回放耗时、累计返回的块数和进程内存。

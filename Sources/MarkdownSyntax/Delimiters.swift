@@ -83,6 +83,36 @@ struct Delimiters {
         }
     }
 
+    private static func lastScalar(in bytes: Bytes) -> Unicode.Scalar {
+        var parser = Unicode.UTF8.ReverseParser()
+        var iterator = bytes.buffer.reversed().makeIterator()
+        if case .valid(let encoded) = parser.parseScalar(from: &iterator) { return Unicode.UTF8.decode(encoded) }
+        return "\u{FFFD}"
+    }
+
+    private static func firstScalar(in bytes: Bytes) -> Unicode.Scalar {
+        var parser = Unicode.UTF8.ForwardParser()
+        var iterator = bytes.buffer.makeIterator()
+        if case .valid(let encoded) = parser.parseScalar(from: &iterator) { return Unicode.UTF8.decode(encoded) }
+        return "\u{FFFD}"
+    }
+
+    private static func flags(_ scalar: Unicode.Scalar) -> (space: Bool, punctuation: Bool) {
+        if scalar.isASCII {
+            let byte = UInt8(scalar.value)
+            return (byte <= ASCII.space, byte.asciiPunctuation)
+        }
+        switch scalar.properties.generalCategory {
+        case .connectorPunctuation, .dashPunctuation, .closePunctuation,
+            .finalPunctuation, .initialPunctuation, .otherPunctuation,
+            .openPunctuation, .currencySymbol, .modifierSymbol,
+            .mathSymbol, .otherSymbol:
+            return (false, true)
+        default:
+            return (scalar.properties.isWhitespace, false)
+        }
+    }
+
     mutating func process(
         _ input: Bytes,
         at i: Int,
@@ -93,28 +123,24 @@ struct Delimiters {
         let b = input[i]
         let before: UInt8 = i == input.startIndex ? ASCII.space : input[i - 1]
         let after: UInt8 = i + width == input.endIndex ? ASCII.space : input[i + width]
-        func flags(_ byte: UInt8, previous: Bool) -> (Bool, Bool) {
-            if byte < 128 { return (byte <= ASCII.space, byte.asciiPunctuation) }
-            let scalar =
-                previous
-                ? input[..<i].suffix(4).string.unicodeScalars.last
-                : input[(i + width)...].prefix(4).string.unicodeScalars.first
-            guard let s = scalar else { return (false, false) }
-            switch s.properties.generalCategory {
-            case .connectorPunctuation, .dashPunctuation, .closePunctuation,
-                .finalPunctuation, .initialPunctuation, .otherPunctuation,
-                .openPunctuation, .currencySymbol, .modifierSymbol,
-                .mathSymbol, .otherSymbol:
-                return (false, true)
-            default:
-                return (s.properties.isWhitespace, false)
-            }
+        let previous = before < 128 ? Unicode.Scalar(before) : Self.lastScalar(in: input[..<i])
+        let next = after < 128 ? Unicode.Scalar(after) : Self.firstScalar(in: input[(i + width)...])
+        let quote = b == ASCII.apos || b == ASCII.quote
+        let cjk = !quote && (before >= 128 || after >= 128) && options.contains(.cjkFriendlyEmphasis)
+
+        // A text variation selector inherits punctuation from its base. U+FE0F
+        // (emoji presentation) and ideographic selectors have separate rules.
+        let (ws1, punctuation) = Self.flags(previous)
+        var p1 = punctuation
+        var base = previous
+        if cjk && (0xFE00 ... 0xFE0E).contains(previous.value) {
+            base = Self.lastScalar(in: input[..<(i - previous.utf8.count)])
+            p1 = Self.flags(base).punctuation
         }
-        let (ws1, p1) = flags(before, previous: true)
-        let (ws2, p2) = flags(after, previous: false)
-        let left = !ws2 && (!p2 || ws1 || p1)
-        let right = !ws1 && (!p1 || ws2 || p2)
-        if b == ASCII.apos || b == ASCII.quote {
+        let (ws2, p2) = Self.flags(next)
+        var left = !ws2 && (!p2 || ws1 || p1)
+        var right = !ws1 && (!p1 || ws2 || p2)
+        if quote {
             let canOpen = left && !right && before != ASCII.rbracket && before != ASCII.rparen
             let isSingle = b == ASCII.apos
             if right {
@@ -127,6 +153,15 @@ struct Delimiters {
             }
             nodes.append(.text(isSingle ? "’" : canOpen ? "“" : "”"))
             return
+        }
+        // Only a punctuation/non-punctuation boundary can change flanking.
+        // Underscores still require whitespace or punctuation on the outside.
+        if cjk && b != ASCII.underscore && !ws1 && !ws2 && p1 != p2,
+            Self.isCJK(base) || Self.isCJK(next) || (0xE0100 ... 0xE01EF).contains(previous.value)
+                || (previous.value == 0xFE01 && Self.isFullwidthQuoteBase(base))
+        {
+            left = true
+            right = true
         }
         let opens = left && (b != ASCII.underscore || !right || p1)
         let closes = right && (b != ASCII.underscore || !left || p2)
@@ -186,6 +221,41 @@ struct Delimiters {
                 stack.append(Run(byte: b, length: width, index: nodes.count, canClose: closes, remaining: remaining, sourceEnd: i + width))
             }
             nodes.append(Self.rawDelimiter(b, count: remaining))
+        }
+    }
+}
+
+private extension Delimiters {
+    // Unicode 18, CommonMark CJK-friendly Amendments.
+    // https://github.com/tats-u/markdown-cjk-friendly/blob/d79439994e465ab32b8d476b02afd6f6501e4711/ranges.md
+    static func isCJK(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x1100 ... 0x11FF, 0x20A9, 0x2329 ... 0x232A, 0x2630 ... 0x2637,
+            0x268A ... 0x268F, 0x2E80 ... 0x2E99, 0x2E9B ... 0x2EF3, 0x2F00 ... 0x2FD5,
+            0x2FF0 ... 0x303E, 0x3041 ... 0x3096, 0x3099 ... 0x30FF, 0x3105 ... 0x312F,
+            0x3131 ... 0x318E, 0x3190 ... 0x31E5, 0x31EF ... 0x321E, 0x3220 ... 0x3247,
+            0x3250 ... 0xA48C, 0xA490 ... 0xA4C6, 0xA960 ... 0xA97C, 0xAC00 ... 0xD7A3,
+            0xD7B0 ... 0xD7C6, 0xD7CB ... 0xD7FB, 0xF900 ... 0xFAFF, 0xFE10 ... 0xFE19,
+            0xFE30 ... 0xFE52, 0xFE54 ... 0xFE66, 0xFE68 ... 0xFE6B, 0xFF01 ... 0xFFBE,
+            0xFFC2 ... 0xFFC7, 0xFFCA ... 0xFFCF, 0xFFD2 ... 0xFFD7, 0xFFDA ... 0xFFDC,
+            0xFFE0 ... 0xFFE6, 0xFFE8 ... 0xFFEE, 0x16FE0 ... 0x16FE4, 0x16FF0 ... 0x16FF6,
+            0x17000 ... 0x18CDA, 0x18CFF ... 0x18D20, 0x18D80 ... 0x18DF2, 0x18E00 ... 0x19191,
+            0x191A0 ... 0x191D2, 0x1AFF0 ... 0x1AFF3, 0x1AFF5 ... 0x1AFFB, 0x1AFFD ... 0x1AFFE,
+            0x1B000 ... 0x1B128, 0x1B132, 0x1B150 ... 0x1B152, 0x1B155,
+            0x1B164 ... 0x1B168, 0x1B170 ... 0x1B2FB, 0x1D300 ... 0x1D356, 0x1D360 ... 0x1D376,
+            0x1F1AE, 0x1F200, 0x1F202, 0x1F210 ... 0x1F219,
+            0x1F21B ... 0x1F22E, 0x1F230 ... 0x1F231, 0x1F237, 0x1F23B,
+            0x1F240 ... 0x1F248, 0x1F260 ... 0x1F265, 0x1F7DA, 0x20000 ... 0x3FFFD:
+            return true
+        default:
+            return false
+        }
+    }
+
+    static func isFullwidthQuoteBase(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x2018, 0x2019, 0x201C, 0x201D: return true
+        default: return false
         }
     }
 }
