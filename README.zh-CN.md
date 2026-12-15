@@ -23,6 +23,8 @@ swift run --package-path Examples Inspect README.zh-CN.md
 
 ## 通过 Swift Package Manager 安装
 
+`main` 分支的库最低支持 iOS 15、macOS 10.15、tvOS 13 和 watchOS 6，也支持 Linux。
+
 请在 Xcode 的 **File → Add Package Dependencies** 中输入仓库地址，选择 `0.2.2` 起的 0.2 系列版本和 `MarkdownSyntax` 产品。使用 `Package.swift` 时，分别在包和目标的依赖列表中加入以下条目。
 
 ```swift

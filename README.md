@@ -23,6 +23,8 @@ swift run --package-path Examples Inspect README.md
 
 ## Install with Swift Package Manager
 
+The library on `main` targets iOS 15, macOS 10.15, tvOS 13 and watchOS 6 or later. Linux builds remain supported.
+
 In Xcode, choose **File → Add Package Dependencies**, enter the repository URL below, select version `0.2.2` or later in the 0.2 series and add the `MarkdownSyntax` product. In `Package.swift`, add these entries to the package and target dependency lists.
 
 ```swift

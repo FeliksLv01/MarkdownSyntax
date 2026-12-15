@@ -45,7 +45,8 @@ def prepare():
         manifest.unlink()
     (dest / "Package.swift").write_text('''// swift-tools-version: 6.0
 import PackageDescription
-let package = Package(name: "Integration", products: [.library(name:"Markdown",targets:["Markdown"])], dependencies: [.package(name:"MarkdownSyntax",path:"../../..")],
+let package = Package(name: "Integration", platforms: [.macOS(.v10_15)],
+  products: [.library(name:"Markdown",targets:["Markdown"])], dependencies: [.package(name:"MarkdownSyntax",path:"../../..")],
   targets: [
     .target(name:"Markdown", dependencies:[.product(name:"MarkdownSyntax",package:"MarkdownSyntax")],
             exclude:["CMakeLists.txt"]),

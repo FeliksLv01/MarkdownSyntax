@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Examples",
+    platforms: [.macOS(.v10_15)],
     dependencies: [.package(name: "MarkdownSyntax", path: "..")],
     targets: [
         .executableTarget(

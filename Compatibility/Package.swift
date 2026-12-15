@@ -2,5 +2,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "Conformance", dependencies: [.package(name: "MarkdownSyntax", path: "..")],
+    name: "Conformance",
+    platforms: [.macOS(.v10_15)],
+    dependencies: [.package(name: "MarkdownSyntax", path: "..")],
     targets: [.executableTarget(name: "Probe", dependencies: [.product(name: "MarkdownSyntax", package: "MarkdownSyntax")])])
