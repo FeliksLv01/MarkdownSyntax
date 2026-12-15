@@ -12,6 +12,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: swift --version
+      - name: Check API availability for macOS 10.13
+        if: runner.os == 'macOS'
+        run: xcrun swiftc -swift-version 6 -module-name MarkdownSyntax -target x86_64-apple-macosx10.13 -typecheck Sources/MarkdownSyntax/*.swift
       - run: swift test
       - run: swift test -c release
       - run: swift run --package-path Examples Inspect

@@ -134,7 +134,8 @@ struct Delimiters {
         var p1 = punctuation
         var base = previous
         if cjk && (0xFE00 ... 0xFE0E).contains(previous.value) {
-            base = Self.lastScalar(in: input[..<(i - previous.utf8.count)])
+            // Every selector in U+FE00...U+FE0E occupies three UTF-8 bytes.
+            base = Self.lastScalar(in: input[..<(i - 3)])
             p1 = Self.flags(base).punctuation
         }
         let (ws2, p2) = Self.flags(next)
