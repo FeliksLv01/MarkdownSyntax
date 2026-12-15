@@ -309,110 +309,90 @@ struct Bytes: RandomAccessCollection {
         }
     }
 
-    /// Normalize CRLF/CR line endings, leading structural tabs, and NUL bytes.
-    func normalizedBytes() -> [UInt8] {
-        var result = [UInt8]()
-        result.reserveCapacity(count)
-        var indent = true
-        var column = 0
-        var previous: UInt8 = 0
-        var i = startIndex
-        while i < endIndex {
-            let byte = base[i]
-            if byte == ASCII.cr || byte == ASCII.lf {
-                if !(byte == ASCII.lf && previous == ASCII.cr) { result.append(ASCII.lf) }
-                column = 0
-                indent = true
-            } else if byte == ASCII.tab && indent {
-                let width = 4 - column % 4
-                for _ in 0 ..< width { result.append(ASCII.space) }
-                column += width
-            } else {
-                if byte != ASCII.space && byte != ASCII.gt && byte != ASCII.star && byte != ASCII.minus && byte != ASCII.plus {
-                    indent = false
-                }
-                if byte == ASCII.nul {
-                    result.append(0xEF)
-                    result.append(0xBF)
-                    result.append(0xBD)
-                } else {
-                    result.append(byte)
-                }
-                column += 1
-            }
-            previous = byte
-            i += 1
-        }
-        return result
+    @inline(__always)
+    var hasTrailingUnescapedPipe: Bool {
+        guard last == ASCII.pipe else { return false }
+        return dropLast().countSuffix(ASCII.backslash) % 2 == 0
     }
 
-    /// Normalize bytes while recording a `normalizedIndex -> originalUTF8Offset` table
-    /// (plus a trailing sentinel for `endIndex`). Only used when `.sourceRanges` is enabled.
-    func normalizedBytesWithMap() -> ([UInt8], [Int]) {
+    enum OffsetMapping {
+        case none, lineEnds, bytes
+    }
+
+    // Treat structural tabs as columns for block recognition. Literal blocks
+    // restore whole tabs after consuming any container and fence indentation.
+    func normalized(offsets: OffsetMapping, expandIndent: Bool = true) -> (bytes: [UInt8], map: [Int]?, tabs: [Range<Int>], lineCount: Int) {
+        let recordMap = offsets == .bytes
+        var lineCount = 0
         var result = [UInt8]()
         var map = [Int]()
+        var tabs = [Range<Int>]()
         result.reserveCapacity(count)
-        map.reserveCapacity(count + 1)
-        var indent = true
+        if recordMap { map.reserveCapacity(count + 1) }
+        var indent = expandIndent
         var column = 0
-        var previous: UInt8 = 0
         var i = startIndex
         while i < endIndex {
             let byte = base[i]
             if byte == ASCII.cr || byte == ASCII.lf {
-                if !(byte == ASCII.lf && previous == ASCII.cr) {
-                    result.append(ASCII.lf)
-                    map.append(i)
-                }
+                result.append(ASCII.lf)
+                if recordMap { map.append(i) }
+                if byte == ASCII.cr && i + 1 < endIndex && base[i + 1] == ASCII.lf { i += 1 }
+                if offsets == .lineEnds { map.append(i + 1) }
+                lineCount += 1
                 column = 0
-                indent = true
+                indent = expandIndent
             } else if byte == ASCII.tab && indent {
                 let width = 4 - column % 4
+                tabs.append(result.count ..< result.count + width)
                 for _ in 0 ..< width {
                     result.append(ASCII.space)
-                    map.append(i)
+                    if recordMap { map.append(i) }
                 }
                 column += width
+            } else if byte == ASCII.nul {
+                result.append(0xEF)
+                result.append(0xBF)
+                result.append(0xBD)
+                if recordMap {
+                    map.append(i)
+                    map.append(i)
+                    map.append(i)
+                }
+                indent = false
             } else {
-                if byte != ASCII.space && byte != ASCII.gt && byte != ASCII.star && byte != ASCII.minus && byte != ASCII.plus {
-                    indent = false
+                if indent {
+                    // A tab may follow a quote or a bullet / ordered list marker.
+                    if byte >= ASCII.zero && byte <= ASCII.nine {
+                        let begin = i
+                        while i < endIndex && base[i] >= ASCII.zero && base[i] <= ASCII.nine {
+                            result.append(base[i])
+                            if recordMap { map.append(i) }
+                            i += 1
+                        }
+                        column += i - begin
+                        guard i - begin <= 9, i + 1 < endIndex,
+                            base[i] == ASCII.dot || base[i] == ASCII.rparen,
+                            base[i + 1] == ASCII.space || base[i + 1] == ASCII.tab
+                        else {
+                            indent = false
+                            continue
+                        }
+                    } else if byte == ASCII.star || byte == ASCII.minus || byte == ASCII.plus {
+                        // A run such as "++" is prose. Thematic breaks accept raw tabs.
+                        indent = i + 1 < endIndex && (base[i + 1] == ASCII.space || base[i + 1] == ASCII.tab)
+                    } else if byte != ASCII.space && byte != ASCII.gt {
+                        indent = false
+                    }
+                    column += 1
                 }
-                if byte == ASCII.nul {
-                    result.append(0xEF)
-                    map.append(i)
-                    result.append(0xBF)
-                    map.append(i)
-                    result.append(0xBD)
-                    map.append(i)
-                } else {
-                    result.append(byte)
-                    map.append(i)
-                }
-                column += 1
+                result.append(base[i])
+                if recordMap { map.append(i) }
             }
-            previous = byte
             i += 1
         }
-        map.append(endIndex)
-        return (result, map)
+        if recordMap { map.append(endIndex) }
+        if !result.isEmpty && result.last != ASCII.lf { lineCount += 1 }
+        return (result, offsets == .none ? nil : map, tabs, lineCount)
     }
-}
-
-/// Keeps rare synthetic byte buffers (e.g. lazy blockquote continuations starting with `=`)
-/// alive for the duration of a single `BlockReader.read` call.
-final class OwnedByteBuffer {
-    let storage: UnsafeMutableBufferPointer<UInt8>
-
-    init(prefix: [UInt8], copying slice: Bytes) {
-        let total = prefix.count + slice.count
-        storage = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: total)
-        for k in 0 ..< prefix.count { storage[k] = prefix[k] }
-        if slice.count > 0 {
-            storage.baseAddress!.advanced(by: prefix.count).initialize(from: slice.base.advanced(by: slice.startIndex), count: slice.count)
-        }
-    }
-
-    var bytes: Bytes { Bytes(UnsafeBufferPointer(storage)) }
-
-    deinit { storage.deallocate() }
 }

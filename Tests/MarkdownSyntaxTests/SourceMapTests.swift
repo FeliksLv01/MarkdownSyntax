@@ -80,6 +80,13 @@ final class SourceMapTests: XCTestCase {
         XCTAssertEqual(del.map { slice($0.utf8Range, in: source) }, "~~del~~")
     }
 
+    func testInlineRangeAfterLiteralContinuationTabs() throws {
+        let source = "> - a\r\n\t*\t*\t* **中文**"
+        let doc = MarkdownDocument(parsing: source, options: [.standard, .sourceRanges])
+        let span = try XCTUnwrap(doc.sourceMap?.spans.first { $0.kind == .strong })
+        XCTAssertEqual(slice(span.utf8Range, in: source), "**中文**")
+    }
+
     func testCRLFAndTabsMapBackToOriginalBytes() {
         let source = "# Head\r\n\r\n\tcode\r\n\r\nHello **world**!\r\n"
         let doc = MarkdownDocument(parsing: source, options: [.standard, .sourceRanges])
@@ -91,6 +98,22 @@ final class SourceMapTests: XCTestCase {
         XCTAssertEqual(slice(map.blockRanges[2], in: source), "Hello **world**!")
         let strong = map.spans.first { $0.kind == .strong }
         XCTAssertEqual(strong.map { slice($0.utf8Range, in: source) }, "**world**")
+    }
+
+    func testMultilineHeadingAndParagraphOffsets() throws {
+        for newline in ["\n", "\r", "\r\n"] {
+            let source = ["# Start", "", "中文\ttext", "**bold**", "===", "", "one", "*two*", "", "a  ", "  b"].joined(separator: newline)
+            let doc = MarkdownDocument(parsing: source, options: [.standard, .sourceRanges])
+            let map = try XCTUnwrap(doc.sourceMap)
+            XCTAssertEqual(
+                map.blockRanges.map { slice($0, in: source) },
+                [
+                    "# Start", "中文\ttext\(newline)**bold**\(newline)===", "one\(newline)*two*", "a  \(newline)  b"
+                ])
+            let inline = map.spans.filter { $0.kind == .strong || $0.kind == .emphasis }
+            XCTAssertEqual(inline.map { slice($0.utf8Range, in: source) }, ["**bold**", "*two*"])
+            XCTAssertEqual(doc.blocks.last, .paragraph([.text("a"), .hardBreak, .text("b")]))
+        }
     }
 
     func testStreamSourceMapMatchesFullParse() {
@@ -110,5 +133,36 @@ final class SourceMapTests: XCTestCase {
         let expected = MarkdownDocument(parsing: full, options: options)
         XCTAssertEqual(snapshot.blocks, expected.blocks)
         XCTAssertEqual(snapshot.sourceMap, expected.sourceMap)
+    }
+
+    func testEscapedTableCellNestedLinkAndLazyQuoteSourceMap() throws {
+        let tableSource = "| a\\|b | c |\n| --- | --- |\n| x\\|y **bold** | [link](https://example.org) |"
+        let tableDoc = MarkdownDocument(parsing: tableSource, options: [.standard, .sourceRanges])
+        let tableMap = try XCTUnwrap(tableDoc.sourceMap)
+        let strongSpan = try XCTUnwrap(tableMap.spans.first { $0.kind == .strong })
+        let linkSpan = try XCTUnwrap(tableMap.spans.first { $0.kind == .link })
+        XCTAssertEqual(slice(strongSpan.utf8Range, in: tableSource), "**bold**")
+        XCTAssertEqual(slice(linkSpan.utf8Range, in: tableSource), "[link](https://example.org)")
+
+        let nestedSource = "[[inner](https://a.example)](https://b.example)"
+        let nestedDoc = MarkdownDocument(parsing: nestedSource, options: [.standard, .sourceRanges])
+        let nestedMap = try XCTUnwrap(nestedDoc.sourceMap)
+        let linkSpans = nestedMap.spans.filter { $0.kind == .link }
+        XCTAssertEqual(linkSpans.count, 1)
+        XCTAssertEqual(slice(linkSpans[0].utf8Range, in: nestedSource), "[inner](https://a.example)")
+
+        let quoteSource = "> hello\n==="
+        let quoteDoc = MarkdownDocument(parsing: quoteSource, options: [.standard, .sourceRanges])
+        let quoteMap = try XCTUnwrap(quoteDoc.sourceMap)
+        let paraSpan = try XCTUnwrap(quoteMap.spans.first { $0.kind == .paragraph })
+        XCTAssertEqual(slice(paraSpan.utf8Range, in: quoteSource), "hello\n===")
+    }
+
+    func testInlineRangesTouchingEscapedPipes() throws {
+        let source = "前言\r\n\r\n| a | b |\r\n| --- | --- |\r\n| **abc**\\|[中](u)\\| | `x\\|y`\\| |"
+        let doc = MarkdownDocument(parsing: source, options: [.standard, .sourceRanges])
+        let map = try XCTUnwrap(doc.sourceMap)
+        let tokens = map.spans.filter { [.strong, .link, .codeSpan].contains($0.kind) }
+        XCTAssertEqual(tokens.map { slice($0.utf8Range, in: source) }, ["**abc**", "[中](u)", "`x\\|y`"])
     }
 }

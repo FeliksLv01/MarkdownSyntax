@@ -33,4 +33,19 @@ for prefix in ("[a](b", "[a](<b"):
     data = json.dumps([dict(markdown=prefix * 50000, extensions=[])]).encode()
     subprocess.run([binary], input=data, stdout=subprocess.DEVNULL, check=True, timeout=1)
     print("api_test partial link", prefix, "passed")
+# Run local regressions in isolated Release processes on the default stack.
+# Keep timing limits out of semantic assertions in the unit tests.
+regressions = {
+    "decreasing quote depth": "\n".join(">" * n + "a" for n in range(24, -1, -1)),
+    "alternating quote markers": "> a\nb\n" * 20000,
+    "alternating list indentation": "- a\n" + "  a\nb\n" * 20000,
+    "lazy paragraphs in a quoted list": ">   - a\nlazy\n" + ">\n>     next\nlazy\n" * 10000,
+    "indented lazy lines in a quoted list": "> - a" + "\n    lazy\n> ===" * 50000,
+    "nested link labels": "[!x" * 4000 + "[a](u)" + "](u)" * 4000,
+    "nested reference labels": "[a]: /url\n\n" + "[" * 20000 + "a" + "]" * 20000,
+}
+for name, source in regressions.items():
+    data = json.dumps([dict(markdown=source, extensions=["table"])]).encode()
+    subprocess.run([binary], input=data, stdout=subprocess.DEVNULL, check=True, timeout=1)
+    print(name, "passed")
 sys.exit(bool(bad))

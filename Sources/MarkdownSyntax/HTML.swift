@@ -64,7 +64,7 @@ extension Bytes {
         default:
             break
         }
-        return namedReferences[key.string].map { ($0, size) }
+        return lookupNamedReference(key).map { ($0, size) }
     }
 
     var unescaped: String {
@@ -622,4 +622,32 @@ enum HTML {
         }
         return nil
     }
+}
+
+// FNV-1a with linear probing. Comparing the original name handles collisions
+// without constructing a String for every candidate or building a dictionary.
+private func lookupNamedReference(_ key: Bytes) -> String? {
+    guard key.count >= 2 else { return nil }
+    var hash: UInt32 = 2166136261
+    for i in key.startIndex ..< key.endIndex {
+        let byte = key[i]
+        guard byte.isASCIIAlpha || (byte >= ASCII.zero && byte <= ASCII.nine) else { return nil }
+        hash = (hash ^ UInt32(byte)) &* 16777619
+    }
+    let mask = namedReferenceOffsets.count - 1
+    var slot = Int(hash) & mask
+    let table = packedNamedReferences.utf8Start
+    while namedReferenceOffsets[slot] != 0 {
+        let entry = table.advanced(by: Int(namedReferenceOffsets[slot]) - 1)
+        var length = 0
+        while length < key.count && entry[length] == key[key.startIndex + length] { length += 1 }
+        if length == key.count && entry[length] == ASCII.space {
+            let value = entry.advanced(by: length + 1)
+            var count = 0
+            while value[count] != ASCII.nul { count += 1 }
+            return String(decoding: UnsafeBufferPointer(start: value, count: count), as: UTF8.self)
+        }
+        slot = (slot + 1) & mask
+    }
+    return nil
 }

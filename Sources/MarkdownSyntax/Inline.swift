@@ -47,7 +47,17 @@ struct InlineParser {
         return (highAutolinkPrevMask & (1 &<< (byte &- 64))) != 0
     }
 
-    func parse(_ input: Bytes, depth: Int = 0) -> [MarkdownInline] {
+    func parse(_ input: Bytes) -> [MarkdownInline] {
+        var rejected = Set<Int>()
+        return parse(input, depth: 0, sharedIndex: nil, rejected: &rejected)
+    }
+
+    private func parse(
+        _ input: Bytes,
+        depth: Int,
+        sharedIndex: InlineIndex?,
+        rejected: inout Set<Int>
+    ) -> [MarkdownInline] {
         guard depth < 24 else { return [.text(input.string)] }
         let autoLinks =
             depth == 0 && options.contains(.autolinks)
@@ -57,12 +67,21 @@ struct InlineParser {
         var i = input.startIndex
         // Build lookahead only on first use, starting at the current token.
         // The suffix keeps the same byte indices as the input.
-        lazy var index = InlineIndex(input[i...])
+        lazy var localIndex = InlineIndex(input[i...])
+        @inline(__always)
+        func activeIndex() -> InlineIndex {
+            if let sharedIndex, sharedIndex.indexed { return sharedIndex }
+            return localIndex
+        }
         lazy var hasAngles = input[i...].contains(ASCII.gt)
         var start = i
         let end = input.endIndex
         let base = input.base
         var pending = [UInt8]()
+        var noRawRbracketFrom = Int.max
+        var noClosingRbracketFrom = Int.max
+        var noClosingRparenFrom = Int.max
+        var noClosingMathFrom = Int.max
 
         @inline(__always)
         func flush() {
@@ -91,23 +110,102 @@ struct InlineParser {
         }
 
         func closingByte(_ target: UInt8, after pos: Int) -> Int? {
+            if target == ASCII.rbracket && pos >= noClosingRbracketFrom { return nil }
+            if target == ASCII.rparen && pos >= noClosingRparenFrom { return nil }
             var j = pos
             while j < end {
                 if base[j] == target { return j }
                 j += base[j] == ASCII.backslash ? 2 : 1
             }
+            if target == ASCII.rbracket { noClosingRbracketFrom = min(noClosingRbracketFrom, pos) }
+            if target == ASCII.rparen { noClosingRparenFrom = min(noClosingRparenFrom, pos) }
             return nil
         }
 
         func closingPair(_ b0: UInt8, _ b1: UInt8, after pos: Int) -> Int? {
+            if b0 == ASCII.backslash && b1 == ASCII.rparen && pos >= noClosingMathFrom { return nil }
             var j = pos
             while j < end {
                 if base[j] == b0 && j + 1 < end && base[j + 1] == b1 { return j }
                 j += base[j] == ASCII.backslash ? 2 : 1
             }
+            if b0 == ASCII.backslash && b1 == ASCII.rparen { noClosingMathFrom = min(noClosingMathFrom, pos) }
             return nil
         }
 
+        func resolveTarget(text: Bytes, afterClose close: Int) -> (MarkdownDestination, Int)? {
+            var next = close + 1
+            if next < end && base[next] == ASCII.lparen, let (destination, k) = input[(next + 1)...].target(inline: true) {
+                return (destination, k)
+            }
+            if !references.isEmpty {
+                var key = text
+                if next < end && base[next] == ASCII.lbracket, let k = closingByte(ASCII.rbracket, after: next + 1) {
+                    if k > next + 1 { key = input[(next + 1) ..< k] }
+                    next = k + 1
+                }
+                // Match the maximum label length accepted by BlockReader.definition.
+                if key.count <= 999, let destination = references[key.referenceKey] {
+                    return (destination, next)
+                }
+            }
+            return nil
+        }
+
+        func attributeTarget(after close: Int) -> (String, Int)? {
+            guard close + 1 < end else { return nil }
+            let marker = base[close + 1]
+            guard marker == ASCII.lparen || marker == ASCII.lbracket,
+                let last = closingByte(marker == ASCII.lparen ? ASCII.rparen : ASCII.rbracket, after: close + 2)
+            else { return nil }
+            let value = input[(close + 2) ..< last]
+            guard let raw = marker == ASCII.lparen ? value.string : attributes[value.referenceKey] else { return nil }
+            return (raw, last + 1)
+        }
+
+        // Walk paired brackets inside out before recursing into deep labels.
+        // Once a target is known to be nested, an enclosing link cannot win.
+        // Images and opaque syntax may hide the inner link, so defer ambiguous
+        // cases to the ordinary parser. Never retain speculative subtrees.
+        func rejectNestedLinks(_ idx: InlineIndex) {
+            var inner: (open: Int, end: Int)?
+            var targetEnd = input.startIndex
+            for open in idx.postOrderOpens {
+                // Closing offsets increase in postorder. An enclosing opener
+                // can precede the image even though its close follows the target.
+                guard let close = idx.bracketClose(atOpen: open), close >= targetEnd, close < end else { continue }
+                let label = open + 1
+                if open > input.startIndex,
+                    base[open - 1] == ASCII.bang || (options.contains(.attributes) && base[open - 1] == ASCII.caret)
+                {
+                    if let previous = inner, previous.open > open { inner = nil }
+                    if base[open - 1] == ASCII.bang {
+                        if let (_, next) = resolveTarget(text: input[label ..< close], afterClose: close) {
+                            targetEnd = next
+                        }
+                    } else if let (_, next) = attributeTarget(after: close) {
+                        targetEnd = next
+                    }
+                    continue
+                }
+                if options.contains(.footnotes), label < close, base[label] == ASCII.caret {
+                    inner = nil
+                    continue
+                }
+                guard let (_, next) = resolveTarget(text: input[label ..< close], afterClose: close) else { continue }
+                if let previous = inner, previous.open > open, previous.end <= close {
+                    let prefix = input[label ..< previous.open]
+                    if !prefix.contains(ASCII.backslash) && !prefix.contains(ASCII.backtick) && !prefix.contains(ASCII.lt) {
+                        rejected.insert(open)
+                        inner = (open, previous.end)
+                        continue
+                    }
+                }
+                inner = (open, next)
+            }
+        }
+
+        var checkedNesting = false
         while i < end {
             // Bare URLs and email addresses can start with an ordinary letter.
             if !autoLinks {
@@ -135,24 +233,25 @@ struct InlineParser {
                 emit(node, through: i + n)
                 continue
             }
-            if b == ASCII.lbracket, options.contains(.footnotes), input[i...].begins(ASCII.lbracket, ASCII.caret),
-                let j = input[(i + 2)...].firstIndex(of: ASCII.rbracket), j > i + 2
-            {
-                emit(.footnoteReference(input[(i + 2) ..< j].string), through: j + 1)
-                continue
-            }
-            if b == ASCII.caret, options.contains(.attributes), input[i...].begins(ASCII.caret, ASCII.lbracket),
-                let mid = index.bracket(input, after: i + 2), mid + 1 < end
-            {
-                let marker = base[mid + 1]
-                if marker == ASCII.lparen || marker == ASCII.lbracket,
-                    let last = closingByte(marker == ASCII.lparen ? ASCII.rparen : ASCII.rbracket, after: mid + 2)
-                {
-                    let value = input[(mid + 2) ..< last]
-                    if let raw = marker == ASCII.lparen ? value.string : attributes[value.referenceKey] {
-                        emit(.attributes(raw, parse(input[(i + 2) ..< mid], depth: depth + 1)), through: last + 1)
-                        continue
+            if b == ASCII.lbracket, options.contains(.footnotes), input[i...].begins(ASCII.lbracket, ASCII.caret) {
+                let searchFrom = i + 2
+                if searchFrom < noRawRbracketFrom {
+                    if let j = input[searchFrom...].firstIndex(of: ASCII.rbracket) {
+                        if j > searchFrom {
+                            emit(.footnoteReference(input[searchFrom ..< j].string), through: j + 1)
+                            continue
+                        }
+                    } else {
+                        noRawRbracketFrom = min(noRawRbracketFrom, searchFrom)
                     }
+                }
+            }
+            if b == ASCII.caret, options.contains(.attributes), input[i...].begins(ASCII.caret, ASCII.lbracket) {
+                let idx = activeIndex()
+                if let mid = idx.bracket(input, after: i + 2), let (raw, next) = attributeTarget(after: mid) {
+                    let content = parse(input[(i + 2) ..< mid], depth: depth + 1, sharedIndex: idx, rejected: &rejected)
+                    emit(.attributes(raw, content), through: next)
+                    continue
                 }
             }
             if b == ASCII.lf && !options.contains(.preserveWhitespace) {
@@ -203,7 +302,7 @@ struct InlineParser {
                 continue
             } else if b == ASCII.backtick {
                 let ticks = input[i...].countPrefix(ASCII.backtick)
-                if let j = index.codeEnd(input, at: i, width: ticks) {
+                if let j = activeIndex().codeEnd(input, at: i, width: ticks) {
                     let code = Self.decodeCodeSpan(input[(i + ticks) ..< j])
                     emit(ticks == 2 && options.contains(.symbols) ? .symbol(code) : .code(code), through: j + ticks)
                 } else {
@@ -229,29 +328,36 @@ struct InlineParser {
                 start = i
                 continue
             } else if b == ASCII.lbracket || (b == ASCII.bang && i + 1 < end && base[i + 1] == ASCII.lbracket) {
-                let label = i + (b == ASCII.bang ? 2 : 1)
-                if let j = index.bracket(input, after: label) {
+                let isLink = b == ASCII.lbracket
+                let idx = activeIndex()
+                if depth == 0 && !checkedNesting && idx.maxBracketDepth >= 8 {
+                    checkedNesting = true
+                    rejectNestedLinks(idx)
+                }
+                if isLink && !rejected.isEmpty && rejected.contains(i) {
+                    i += 1
+                    continue
+                }
+                let label = i + (isLink ? 1 : 2)
+                if let j = idx.bracket(input, after: label) {
                     let text = input[label ..< j]
-                    var next = j + 1
-                    var target: MarkdownDestination?
-                    if next < end && base[next] == ASCII.lparen, let (destination, k) = input[(next + 1)...].target(inline: true) {
-                        target = destination
-                        next = k
-                    } else if !references.isEmpty {
-                        var key = text
-                        if next < end && base[next] == ASCII.lbracket, let k = closingByte(ASCII.rbracket, after: next + 1) {
-                            if k > next + 1 { key = input[(next + 1) ..< k] }
-                            next = k + 1
+                    if let (target, next) = resolveTarget(text: text, afterClose: j) {
+                        let content: [MarkdownInline]
+                        var pos = label
+                        while pos < j && Self.markerTable[Int(base[pos])] == 0 { pos += 1 }
+                        if pos == j {
+                            content = text.isEmpty ? [] : [.text(text.string)]
+                        } else {
+                            let spanStart = recorder?.pointee.spans.count ?? 0
+                            content = parse(text, depth: depth + 1, sharedIndex: idx, rejected: &rejected)
+                            if isLink && content.contains(where: \.containsLink) {
+                                recorder?.pointee.spans.removeSubrange(spanStart...)
+                                rejected.insert(i)
+                                i += 1
+                                continue
+                            }
                         }
-                        target = references[key.referenceKey]
-                    }
-                    if let target {
-                        let content = parse(text, depth: depth + 1)
-                        if b == ASCII.lbracket && content.contains(where: \.containsLink) {
-                            i += 1
-                            continue
-                        }
-                        emit(b == ASCII.bang ? .image(target, alt: content) : .link(target, label: content), through: next)
+                        emit(isLink ? .link(target, label: content) : .image(target, alt: content), through: next)
                         continue
                     }
                 }

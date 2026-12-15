@@ -3,7 +3,7 @@ extension BlockReader {
     static func cellCount(_ s: Bytes) -> Int {
         var body = s
         if body.first == ASCII.pipe { body = body.dropFirst() }
-        if body.last == ASCII.pipe { body = body.dropLast() }
+        if body.hasTrailingUnescapedPipe { body = body.dropLast() }
         var count = 1
         var i = body.startIndex
         let end = body.endIndex
@@ -26,7 +26,7 @@ extension BlockReader {
     static func parseRow(_ s: Bytes, columnCount: Int, parser: InlineParser) -> MarkdownTable.Row {
         var body = s
         if body.first == ASCII.pipe { body = body.dropFirst() }
-        if body.last == ASCII.pipe { body = body.dropLast() }
+        if body.hasTrailingUnescapedPipe { body = body.dropLast() }
         var row = MarkdownTable.Row()
         row.reserveCapacity(columnCount)
         if !body.contains(ASCII.backslash) {
@@ -45,32 +45,47 @@ extension BlockReader {
             }
         } else {
             var current = [UInt8]()
+            var cellMap = [Int]()
             var i = body.startIndex
             let end = body.endIndex
             var escaped = false
+            let rec = parser.recorder
+            @inline(__always)
+            func parseCurrentCell(endOffset: Int) -> [MarkdownInline] {
+                if let rec {
+                    let previousMap = rec.pointee.localMap
+                    cellMap.append(endOffset)
+                    rec.pointee.localMap = cellMap
+                    let nodes = current.withUnsafeBufferPointer { parser.parse(Bytes($0).trimmed) }
+                    rec.pointee.localMap = previousMap
+                    cellMap.removeAll(keepingCapacity: true)
+                    return nodes
+                }
+                return current.withUnsafeBufferPointer { parser.parse(Bytes($0).trimmed) }
+            }
             while i < end && row.count < columnCount {
                 let b = body[i]
                 if escaped {
                     if b == ASCII.pipe {
-                        current.removeLast()
-                        current.append(b)
+                        // Keep the escape's original start as the boundary before the pipe.
+                        current[current.count - 1] = b
                     } else {
                         current.append(b)
+                        if rec != nil { cellMap.append(i) }
                     }
                     escaped = false
                 } else if b == ASCII.pipe {
-                    let cell = current.withUnsafeBufferPointer { parser.parse(Bytes($0).trimmed) }
-                    row.append(cell)
+                    row.append(parseCurrentCell(endOffset: i))
                     current.removeAll(keepingCapacity: true)
                 } else {
                     current.append(b)
+                    if rec != nil { cellMap.append(i) }
                     if b == ASCII.backslash { escaped = true }
                 }
                 i += 1
             }
             if row.count < columnCount {
-                let cell = current.withUnsafeBufferPointer { parser.parse(Bytes($0).trimmed) }
-                row.append(cell)
+                row.append(parseCurrentCell(endOffset: i))
             }
         }
         while row.count < columnCount { row.append([]) }
@@ -90,7 +105,7 @@ extension BlockReader {
         }
         var body = s
         if body.first == ASCII.pipe { body = body.dropFirst() }
-        if body.last == ASCII.pipe { body = body.dropLast() }
+        if body.hasTrailingUnescapedPipe { body = body.dropLast() }
         var alignment = [MarkdownTable.Alignment]()
         var start = body.startIndex
         let end = body.endIndex

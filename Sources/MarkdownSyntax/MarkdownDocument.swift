@@ -45,21 +45,8 @@ public struct MarkdownStream: Sendable {
             } else {
                 document.blocks.replaceSubrange(replaceFrom..., with: blocks)
                 if let deltaMap = sourceMap {
-                    if var existing = document.sourceMap {
-                        let cutoff: Int
-                        if replaceFrom < existing.blockRanges.count {
-                            cutoff = existing.blockRanges[replaceFrom].lowerBound
-                        } else if let lastRange = existing.blockRanges.last {
-                            cutoff = lastRange.upperBound
-                        } else {
-                            cutoff = 0
-                        }
-                        existing.blockRanges.replaceSubrange(replaceFrom..., with: deltaMap.blockRanges)
-                        while let last = existing.spans.last, last.utf8Range.lowerBound >= cutoff {
-                            existing.spans.removeLast()
-                        }
-                        existing.spans.append(contentsOf: deltaMap.spans)
-                        document.sourceMap = existing
+                    if document.sourceMap != nil {
+                        document.sourceMap?.replaceSuffix(from: replaceFrom, with: deltaMap)
                     } else {
                         document.sourceMap = deltaMap
                     }
@@ -103,7 +90,8 @@ public struct MarkdownStream: Sendable {
                 options: options,
                 definitions: definitions,
                 trackPrefix: offset == 0,
-                baseOffset: base
+                baseOffset: base,
+                needsBoundary: true
             )
         }
         if offset > 0 && result.definitions.count != definitions.count {
@@ -113,7 +101,7 @@ public struct MarkdownStream: Sendable {
             offset = 0
             definitions = .init()
             result = source.withUnsafeBufferPointer { buffer in
-                BlockReader.read(Bytes(buffer), options: options, trackPrefix: true, baseOffset: base)
+                BlockReader.read(Bytes(buffer), options: options, trackPrefix: true, baseOffset: base, needsBoundary: true)
             }
         }
         let update = Update(replaceFrom: committed, blocks: result.blocks, sourceMap: result.sourceMap)
@@ -146,5 +134,17 @@ public struct MarkdownStream: Sendable {
             source.removeLast(source.count - offset)
         }
         return update
+    }
+}
+
+private extension MarkdownSourceMap {
+    // Mutate the snapshot in place so an unshared prefix stays in its buffers.
+    mutating func replaceSuffix(from index: Int, with delta: MarkdownSourceMap) {
+        let cutoff = index < blockRanges.count ? blockRanges[index].lowerBound : (blockRanges.last?.upperBound ?? 0)
+        blockRanges.replaceSubrange(index..., with: delta.blockRanges)
+        while let last = spans.last, last.utf8Range.lowerBound >= cutoff {
+            spans.removeLast()
+        }
+        spans.append(contentsOf: delta.spans)
     }
 }

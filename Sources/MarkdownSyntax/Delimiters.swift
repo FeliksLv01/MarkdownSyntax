@@ -15,9 +15,9 @@ struct Delimiters {
     // the same flanking and length rules. Clear the hint whenever we pop.
     private var miss: (byte: UInt8, opens: Bool, width: Int, count: Int)?
 
-    // Track only the latest open quote position for `"` and `'` without a Dictionary.
-    private var singleQuotePos: Int?
-    private var doubleQuotePos: Int?
+    // Track open quote positions on stacks so nested quotes keep outer matches.
+    private var singleQuoteStack = [Int]()
+    private var doubleQuoteStack = [Int]()
     var nodes = [MarkdownInline]()
 
     /// Most paragraphs already alternate text and markup. Pass the array
@@ -117,11 +117,13 @@ struct Delimiters {
         if b == ASCII.apos || b == ASCII.quote {
             let canOpen = left && !right && before != ASCII.rbracket && before != ASCII.rparen
             let isSingle = b == ASCII.apos
-            if right, let pos = isSingle ? singleQuotePos : doubleQuotePos, pos < nodes.count {
-                if isSingle { singleQuotePos = nil } else { doubleQuotePos = nil }
-                nodes[pos] = .text(isSingle ? "‘" : "“")
+            if right {
+                let pos = isSingle ? singleQuoteStack.popLast() : doubleQuoteStack.popLast()
+                if let pos, pos < nodes.count {
+                    nodes[pos] = .text(isSingle ? "‘" : "“")
+                }
             } else if canOpen {
-                if isSingle { singleQuotePos = nodes.count } else { doubleQuotePos = nodes.count }
+                if isSingle { singleQuoteStack.append(nodes.count) } else { doubleQuoteStack.append(nodes.count) }
             }
             nodes.append(.text(isSingle ? "’" : canOpen ? "“" : "”"))
             return
@@ -161,8 +163,8 @@ struct Delimiters {
             let content = Self.joined(nodes[(opener.index + 1)...])
             nodes.removeSubrange(opener.index...)
             stack.removeSubrange(match...)
-            if let pos = singleQuotePos, pos >= opener.index { singleQuotePos = nil }
-            if let pos = doubleQuotePos, pos >= opener.index { doubleQuotePos = nil }
+            while let last = singleQuoteStack.last, last >= opener.index { singleQuoteStack.removeLast() }
+            while let last = doubleQuoteStack.last, last >= opener.index { doubleQuoteStack.removeLast() }
             let consumedBefore = width - remaining
             opener.remaining -= used
             remaining -= used

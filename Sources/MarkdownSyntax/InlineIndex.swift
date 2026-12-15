@@ -1,12 +1,27 @@
-/// Index bracket pairs and equal-width backtick runs once on long lines.
+/// Index bracket pairs and equal-width backtick runs once on non-trivial lines.
 /// Unmatched openers should not repeatedly scan the remaining input.
 struct InlineIndex {
     private var ahead = [Int: Int]()
     private var brackets = [Int: Int]()
-    private let indexed: Bool
+    private(set) var postOrderOpens = [Int]()
+    private(set) var maxBracketDepth = 0
+    let indexed: Bool
 
     init(_ input: Bytes) {
-        indexed = input.count > 1024
+        // Ordinary short paragraphs are cheaper to scan directly. A dense
+        // sequence of brackets can reach the nesting limit even on one line.
+        var dense = false
+        if input.count > 64 && input.count <= 1024 {
+            var count = 0
+            for i in input.startIndex ..< input.endIndex where input[i] == ASCII.lbracket {
+                count += 1
+                if count == 8 {
+                    dense = true
+                    break
+                }
+            }
+        }
+        indexed = input.count > 1024 || dense
         guard indexed else { return }
         var last = [Int: Int]()
         var i = input.startIndex
@@ -32,8 +47,12 @@ struct InlineIndex {
                 continue
             case ASCII.lbracket:
                 stack.append(i)
+                if stack.count > maxBracketDepth { maxBracketDepth = stack.count }
             case ASCII.rbracket:
-                if let open = stack.popLast() { brackets[open] = i }
+                if let open = stack.popLast() {
+                    brackets[open] = i
+                    postOrderOpens.append(open)
+                }
             case ASCII.backtick:
                 let width = input[i...].countPrefix(ASCII.backtick)
                 let close = ahead[i] ?? ((i > input.startIndex && input[i - 1] == ASCII.backtick) ? input[(i + width)...].codeEnd(width: width) : nil)
@@ -57,7 +76,7 @@ struct InlineIndex {
 
     func codeEnd(_ input: Bytes, at i: Int, width: Int) -> Int? {
         if !indexed { return input[(i + width)...].codeEnd(width: width) }
-        if let close = ahead[i] { return close }
+        if let close = ahead[i], close + width <= input.endIndex { return close }
         // A leading escaped backtick can split a backtick run so `i` is not a run start.
         if i > input.startIndex && input[i - 1] == ASCII.backtick {
             return input[(i + width)...].codeEnd(width: width)
@@ -66,6 +85,12 @@ struct InlineIndex {
     }
 
     func bracket(_ input: Bytes, after i: Int) -> Int? {
-        indexed ? brackets[i - 1] : input[i...].closingBracket()
+        guard indexed else { return input[i...].closingBracket() }
+        if let close = brackets[i - 1], close < input.endIndex { return close }
+        return nil
+    }
+
+    func bracketClose(atOpen open: Int) -> Int? {
+        brackets[open]
     }
 }
